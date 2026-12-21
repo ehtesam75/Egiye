@@ -1,11 +1,16 @@
-import { doc, getDoc, getFirestore, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, enableNetwork, initializeFirestore, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { firebaseApp } from './firebase.js';
 
-const db = firebaseApp ? getFirestore(firebaseApp) : null;
+const db = firebaseApp ? initializeFirestore(firebaseApp, { experimentalForceLongPolling: true }) : null;
 
 function userDocument(uid) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
   return doc(db, 'users', uid);
+}
+
+export async function reconnectFirestore() {
+  if (!db) throw new Error('Firebase Firestore is not configured.');
+  await enableNetwork(db);
 }
 
 export async function loadUserOnboarding(uid) {

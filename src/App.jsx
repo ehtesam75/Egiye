@@ -98,11 +98,30 @@ function App() {
         setProfileReady(true);
       }).catch((error) => {
         if (auth.currentUser?.uid !== nextUser.uid) return;
-        setProfileError(error?.message || 'Could not load your saved profile.');
+        setProfileError(profileLoadError(error));
         setProfileReady(true);
       });
     }, () => setAuthReady(true));
   }, []);
+
+  const retryProfileLoad = async () => {
+    if (!user || !auth) return;
+    const retryingUid = user.uid;
+    setProfileError('');
+    setProfileReady(false);
+    try {
+      const { loadUserOnboarding, reconnectFirestore } = await import('./onboardingStore.js');
+      await reconnectFirestore();
+      const saved = await loadUserOnboarding(retryingUid);
+      if (auth.currentUser?.uid !== retryingUid) return;
+      setProfile(saved);
+    } catch (error) {
+      if (auth.currentUser?.uid !== retryingUid) return;
+      setProfileError(profileLoadError(error));
+    } finally {
+      if (auth.currentUser?.uid === retryingUid) setProfileReady(true);
+    }
+  };
 
   useEffect(() => {
     if (!authReady || route === 'home') return;
@@ -229,7 +248,7 @@ function App() {
   };
 
   const workspaceRoute = sections.some((section) => section.id === route);
-  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && route !== 'home') return <AuthLoading />;
+  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && route !== 'home') return <AuthLoading user={user} />;
   // Keep workspace content out of the render tree while the hash redirect runs.
   // The redirect effect alone would allow a brief private-page flash on direct visits.
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
@@ -239,10 +258,10 @@ function App() {
   }
   if (route === 'verify-email') return <VerificationPage user={user} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onResend={resendVerification} onCheck={checkVerification} onSignOut={handleSignOut} />;
   if (route === 'onboarding') {
-    if (profileError) return <ProfileUnavailable error={profileError} onRetry={() => { setProfileError(''); setProfileReady(false); import('./onboardingStore.js').then(({ loadUserOnboarding }) => loadUserOnboarding(user.uid)).then(setProfile).catch((error) => setProfileError(error.message)).finally(() => setProfileReady(true)); }} onSignOut={handleSignOut} />;
+    if (profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} />;
     return <OnboardingWizard user={user} initialProfile={profile} editing={new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit') === '1'} completionView={new URLSearchParams(window.location.hash.split('?')[1] || '').get('complete') === '1'} onSave={handleSaveOnboarding} onExit={() => { window.location.hash = profile?.completed ? '#/dashboard' : '#/'; }} onSignOut={handleSignOut} />;
   }
-  if (sections.some((section) => section.id === route) && user && profileError) return <ProfileUnavailable error={profileError} onRetry={() => { setProfileError(''); setProfileReady(false); import('./onboardingStore.js').then(({ loadUserOnboarding }) => loadUserOnboarding(user.uid)).then(setProfile).catch((error) => setProfileError(error.message)).finally(() => setProfileReady(true)); }} onSignOut={handleSignOut} />;
+  if (workspaceRoute && user && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} />;
   if (route === 'home') return <LandingPage />;
 
   const active = sections.find((item) => item.id === route) || sections[0];
@@ -312,8 +331,18 @@ function authErrorText(error) {
   return messages[error?.code] || error?.message || 'Something went wrong. Please try again.';
 }
 
-function AuthLoading() {
-  return <main className="auth-loading"><span><LoaderCircle size={22} className="auth-spinner" /></span><p>Checking your session…</p></main>;
+function profileLoadError(error) {
+  if (error?.code === 'unavailable' || /client is offline/i.test(error?.message || '')) {
+    return 'Egiye couldn’t reach Cloud Firestore. Check your internet connection and try again. If this keeps happening, confirm Cloud Firestore is enabled for this Firebase project.';
+  }
+  if (error?.code === 'permission-denied') {
+    return 'Firestore blocked access to your profile. Publish the Egiye Firestore rules and make sure signed-in users can access their own users/{uid} document.';
+  }
+  return error?.message || 'Egiye could not load your saved profile. Please try again.';
+}
+
+function AuthLoading({ user }) {
+  return <main className="auth-loading"><span><LoaderCircle size={22} className="auth-spinner" /></span><p>{user ? 'Loading your learning workspace…' : 'Checking your session…'}</p></main>;
 }
 
 function LandingPage() {
@@ -660,7 +689,7 @@ function ReviewGroup({ title, rows, onEdit }) {
 }
 
 function ProfileUnavailable({ error, onRetry, onSignOut }) {
-  return <main className="verify-page"><Logo /><section className="verify-card"><span className="verify-icon"><CircleHelp size={23} /></span><div className="eyebrow">PROFILE NOT AVAILABLE</div><h1>We couldn’t load your workspace.</h1><p>Your account is still signed in, but Egiye couldn’t read your saved onboarding information. Check your connection and Firestore rules, then retry.</p><div className="form-message auth-error" role="alert">{error}</div><button className="primary-button auth-submit" onClick={onRetry}><RefreshCw size={16} /> Try again</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></section></main>;
+  return <main className="verify-page"><Logo /><section className="verify-card"><span className="verify-icon"><CircleHelp size={23} /></span><div className="eyebrow">PROFILE NOT AVAILABLE</div><h1>We couldn’t load your workspace.</h1><p>Your account is still signed in, but Egiye couldn’t reach the service that holds your saved profile. Check your connection, then retry. If the issue continues, confirm Cloud Firestore is enabled for your Firebase project.</p><div className="form-message auth-error" role="alert">{error}</div><button className="primary-button auth-submit" onClick={onRetry}><RefreshCw size={16} /> Try again</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></section></main>;
 }
 
 function VerificationPage({ user, configured, loading, error, success, onResend, onCheck, onSignOut }) {
