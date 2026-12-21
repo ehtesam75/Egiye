@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword,
   onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail,
@@ -56,6 +56,9 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
+  const [profile, setProfile] = useState(null);
+  const [profileReady, setProfileReady] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
   useEffect(() => {
     const change = () => {
@@ -76,18 +79,36 @@ function App() {
   useEffect(() => {
     if (!firebaseConfigured || !auth) {
       setAuthReady(true);
+      setProfileReady(true);
       return undefined;
     }
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
+      setProfileError('');
+      if (!nextUser) {
+        setProfile(null);
+        setProfileReady(true);
+        return;
+      }
+      setProfileReady(false);
+      import('./onboardingStore.js').then(({ loadUserOnboarding }) => loadUserOnboarding(nextUser.uid)).then((saved) => {
+        if (auth.currentUser?.uid !== nextUser.uid) return;
+        setProfile(saved);
+        setProfileReady(true);
+      }).catch((error) => {
+        if (auth.currentUser?.uid !== nextUser.uid) return;
+        setProfileError(error?.message || 'Could not load your saved profile.');
+        setProfileReady(true);
+      });
     }, () => setAuthReady(true));
   }, []);
 
   useEffect(() => {
     if (!authReady || route === 'home') return;
     const isPrivateRoute = sections.some((section) => section.id === route);
-    if (!isPrivateRoute && route !== 'verify-email') return;
+    const isOnboardingRoute = route === 'onboarding';
+    if (!isPrivateRoute && !isOnboardingRoute && route !== 'verify-email') return;
     if (!user) {
       window.location.hash = `#/login?next=${encodeURIComponent(isPrivateRoute ? route : 'dashboard')}`;
       return;
@@ -96,8 +117,17 @@ function App() {
       if (route !== 'verify-email') window.location.hash = '#/verify-email';
       return;
     }
-    if (route === 'verify-email') window.location.hash = '#/dashboard';
-  }, [authReady, route, user]);
+    if (!profileReady || profileError) return;
+    if (route === 'verify-email') {
+      window.location.hash = profile?.completed ? '#/dashboard' : '#/onboarding';
+      return;
+    }
+    const onboardingQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    const editing = onboardingQuery.get('edit') === '1';
+    const showingCompletion = onboardingQuery.get('complete') === '1';
+    if (!profile?.completed && !isOnboardingRoute) window.location.hash = '#/onboarding';
+    else if (profile?.completed && isOnboardingRoute && !editing && !showingCompletion) window.location.hash = '#/dashboard';
+  }, [authReady, profile, profileError, profileReady, route, user]);
 
   const handleLogin = async ({ email, password, remember }) => {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
@@ -189,11 +219,30 @@ function App() {
     finally { setAuthBusy(false); }
   };
 
-  if (!authReady && route !== 'home') return <AuthLoading />;
+  const handleSaveOnboarding = async (draft, completed = false) => {
+    if (!user) throw new Error('Your session ended. Sign in again to save your setup.');
+    const { saveUserOnboarding } = await import('./onboardingStore.js');
+    const saved = await saveUserOnboarding(user.uid, user, draft, completed);
+    setProfile(saved);
+    setProfileError('');
+    return saved;
+  };
+
+  const workspaceRoute = sections.some((section) => section.id === route);
+  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && route !== 'home') return <AuthLoading />;
+  // Keep workspace content out of the render tree while the hash redirect runs.
+  // The redirect effect alone would allow a brief private-page flash on direct visits.
+  if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
+  if (workspaceRoute && !profileError && !profile?.completed) return <AuthLoading />;
   if (route === 'login' || route === 'register' || route === 'forgot-password') {
     return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} />;
   }
   if (route === 'verify-email') return <VerificationPage user={user} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onResend={resendVerification} onCheck={checkVerification} onSignOut={handleSignOut} />;
+  if (route === 'onboarding') {
+    if (profileError) return <ProfileUnavailable error={profileError} onRetry={() => { setProfileError(''); setProfileReady(false); import('./onboardingStore.js').then(({ loadUserOnboarding }) => loadUserOnboarding(user.uid)).then(setProfile).catch((error) => setProfileError(error.message)).finally(() => setProfileReady(true)); }} onSignOut={handleSignOut} />;
+    return <OnboardingWizard user={user} initialProfile={profile} editing={new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit') === '1'} completionView={new URLSearchParams(window.location.hash.split('?')[1] || '').get('complete') === '1'} onSave={handleSaveOnboarding} onExit={() => { window.location.hash = profile?.completed ? '#/dashboard' : '#/'; }} onSignOut={handleSignOut} />;
+  }
+  if (sections.some((section) => section.id === route) && user && profileError) return <ProfileUnavailable error={profileError} onRetry={() => { setProfileError(''); setProfileReady(false); import('./onboardingStore.js').then(({ loadUserOnboarding }) => loadUserOnboarding(user.uid)).then(setProfile).catch((error) => setProfileError(error.message)).finally(() => setProfileReady(true)); }} onSignOut={handleSignOut} />;
   if (route === 'home') return <LandingPage />;
 
   const active = sections.find((item) => item.id === route) || sections[0];
@@ -220,7 +269,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
@@ -420,9 +469,9 @@ function TaskItem({ title, subtitle, checked }) {
   return <div className={`task-item ${checked ? 'task-checked' : ''}`}><span className={`task-check ${checked ? 'checked' : ''}`}>{checked && <Check size={13} />}</span><div><strong>{title}</strong><small>{subtitle}</small></div><MoreHorizontal className="task-more" size={17} aria-hidden="true" /> </div>;
 }
 
-function PlaceholderPage({ data, icon: Icon }) {
+function PlaceholderPage({ data, icon: Icon, action }) {
   const [title, description] = data;
-  return <div className="placeholder-page"><div className="placeholder-breadcrumb"><a href="#/dashboard">Dashboard</a><span>/</span>{title}</div><div className="placeholder-content"><div className="placeholder-icon"><Icon size={25} strokeWidth={1.6} /></div><div className="eyebrow">YOUR LEARNING SPACE</div><h1>{title}</h1><p>{description}</p><div className="coming-card"><span className="coming-symbol"><Sparkles size={17} /></span><div><strong>A little more room to grow</strong><p>This section is part of the Egiye foundation. Its study tools will be introduced in a future phase.</p></div></div><a href="#/dashboard" className="text-link"><ArrowLeft size={15} /> Back to your dashboard</a></div></div>;
+  return <div className="placeholder-page"><div className="placeholder-breadcrumb"><a href="#/dashboard">Dashboard</a><span>/</span>{title}</div><div className="placeholder-content"><div className="placeholder-icon"><Icon size={25} strokeWidth={1.6} /></div><div className="eyebrow">YOUR LEARNING SPACE</div><h1>{title}</h1><p>{description}</p>{action && <a href={action.href} className="primary-button settings-onboarding-action">{action.label} <ArrowRight size={16} /></a>}<div className="coming-card"><span className="coming-symbol"><Sparkles size={17} /></span><div><strong>A little more room to grow</strong><p>This section is part of the Egiye foundation. Its study tools will be introduced in a future phase.</p></div></div><a href="#/dashboard" className="text-link"><ArrowLeft size={15} /> Back to your dashboard</a></div></div>;
 }
 
 function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit, onGoogle }) {
@@ -472,6 +521,146 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
 
 function GoogleMark() {
   return <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.25 5.48-4.72 7.18l7.62 5.91c4.45-4.12 7.14-10.19 7.14-17.56z"/><path fill="#FBBC05" d="M10.54 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.95 23.95 0 0 0 0 21.56l7.98-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.14 15.91-5.89l-7.62-5.91c-2.12 1.42-4.84 2.27-8.29 2.27-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>;
+}
+
+const onboardingSteps = [
+  { id: 'education', label: 'Education' },
+  { id: 'preferences', label: 'Study preferences' },
+  { id: 'availability', label: 'Availability' },
+  { id: 'goals', label: 'Goals' },
+  { id: 'review', label: 'Review' },
+];
+
+const initialOnboarding = {
+  education: { level: '', institution: '', classOrGrade: '', academicYear: '', fieldOfStudy: '', preferredLanguage: 'English' },
+  preferences: { dailyTargetHours: '', studyDays: [], studyPeriods: [], sessionMinutes: '', breakMinutes: '', focusAreas: '' },
+  availability: { days: [], periods: [], dailyHours: '' },
+  goals: { selected: [], personal: '' },
+  currentStep: 'welcome',
+};
+
+function buildOnboardingDraft(saved, editing) {
+  const { profile: _profile, ...savedDraft } = saved || {};
+  return {
+    ...initialOnboarding,
+    ...savedDraft,
+    education: { ...initialOnboarding.education, ...(savedDraft.education || {}) },
+    preferences: { ...initialOnboarding.preferences, ...(savedDraft.preferences || {}) },
+    availability: { ...initialOnboarding.availability, ...(savedDraft.availability || {}) },
+    goals: { ...initialOnboarding.goals, ...(savedDraft.goals || {}) },
+    currentStep: editing ? 'education' : saved?.currentStep || 'welcome',
+  };
+}
+
+function OnboardingWizard({ user, initialProfile, editing, completionView, onSave, onExit, onSignOut }) {
+  const [draft, setDraft] = useState(() => buildOnboardingDraft(initialProfile, editing));
+  const startOnDone = completionView && initialProfile?.completed;
+  const [activeStep, setActiveStep] = useState(() => startOnDone ? 'done' : buildOnboardingDraft(initialProfile, editing).currentStep);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [savedNotice, setSavedNotice] = useState('');
+  const displayName = user?.displayName?.trim() || user?.email?.split('@')[0] || 'there';
+  const activeIndex = onboardingSteps.findIndex((step) => step.id === activeStep);
+
+  const updateSection = (section, field, value) => {
+    setDraft((current) => ({ ...current, [section]: { ...current[section], [field]: value } }));
+    setError(''); setSavedNotice('');
+  };
+  const toggleChoice = (section, field, value) => {
+    const selected = draft[section][field] || [];
+    updateSection(section, field, selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
+  };
+  const persist = async (nextStep, completed = false) => {
+    setSaving(true); setError(''); setSavedNotice('');
+    const keepCompleted = completed || (editing && initialProfile?.completed);
+    const nextDraft = { ...draft, currentStep: keepCompleted ? 'completed' : nextStep };
+    try {
+      await onSave(nextDraft, keepCompleted);
+      setDraft(nextDraft);
+      if (keepCompleted) {
+        if (!completed) {
+          setSavedNotice('Your preferences are saved.');
+          return true;
+        }
+        setActiveStep('done');
+        window.location.hash = editing ? '#/onboarding?edit=1&complete=1' : '#/onboarding?complete=1';
+      } else setSavedNotice('Progress saved to your account.');
+      return true;
+    } catch (saveError) {
+      setError(`We couldn’t save this information: ${saveError?.message || 'Please try again.'}`);
+      return false;
+    } finally { setSaving(false); }
+  };
+  const next = async () => {
+    if (activeStep === 'education' && !draft.education.level) {
+      setError('Choose your education level to continue.');
+      return;
+    }
+    const nextId = onboardingSteps[Math.min(activeIndex + 1, onboardingSteps.length - 1)].id;
+    if (await persist(nextId)) setActiveStep(nextId);
+  };
+  const previous = async () => {
+    if (activeStep === 'education') { setActiveStep('welcome'); return; }
+    const previousId = onboardingSteps[Math.max(activeIndex - 1, 0)].id;
+    if (await persist(previousId)) setActiveStep(previousId);
+  };
+  const skip = async () => {
+    const nextId = onboardingSteps[Math.min(activeIndex + 1, onboardingSteps.length - 1)].id;
+    if (await persist(nextId)) setActiveStep(nextId);
+  };
+  const saveAndExit = async () => {
+    if (activeStep === 'welcome') { onExit(); return; }
+    if (await persist(activeStep)) onExit();
+  };
+  const saveAndSignOut = async () => {
+    if (activeStep !== 'welcome' && !(await persist(activeStep))) return;
+    await onSignOut();
+  };
+
+  if (activeStep === 'done') return <main className="onboarding-shell"><header className="onboarding-top"><Logo /><span className="onboarding-user">{displayName}</span></header><section className="onboarding-done"><span className="onboarding-done-mark"><Check size={27} /></span><div className="eyebrow">YOUR SPACE IS READY</div><h1>You’re all set, {displayName}.</h1><p>Your learning profile is saved. You can update your preferences any time from Settings.</p><button className="primary-button" onClick={() => { window.location.hash = '#/dashboard'; }}>Go to your dashboard <ArrowRight size={17} /></button></section></main>;
+
+  const welcome = activeStep === 'welcome';
+  const languageOptions = ['English', 'Bengali', 'Hindi', 'Arabic', 'Spanish', 'French', 'Other'];
+  const educationLevels = ['School', 'College', 'Undergraduate', 'Postgraduate', 'Professional learning', 'Self-learning'];
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const periods = ['Early morning', 'Morning', 'Afternoon', 'Evening', 'Late evening'];
+  const goals = ['Complete a syllabus', 'Prepare for an examination', 'Improve academic performance', 'Build consistent study habits', 'Learn a new skill', 'Complete a course'];
+  const level = draft.education.level;
+  const classRelevant = ['School', 'College'].includes(level);
+  const yearRelevant = ['Undergraduate', 'Postgraduate'].includes(level);
+  const fieldRelevant = ['College', 'Undergraduate', 'Postgraduate', 'Professional learning', 'Self-learning'].includes(level);
+
+  return <main className="onboarding-shell"><header className="onboarding-top"><Logo /><div className="onboarding-top-actions">{savedNotice && <span className="onboarding-saved"><Check size={14} /> {savedNotice}</span>}<button className="onboarding-text-button" onClick={saveAndSignOut} disabled={saving}>Sign out</button></div></header>
+    <div className="onboarding-content">
+      {welcome ? <section className="onboarding-welcome"><span className="onboarding-welcome-icon"><Sparkles size={24} /></span><div className="eyebrow">WELCOME TO EGIYE</div><h1>Welcome, {displayName}.</h1><p className="onboarding-lede">Set up your personal learning workspace around what you study, when you study, and what you want to achieve.</p><div className="onboarding-intro-grid"><article><span><BookOpen size={18} /></span><strong>Your learning, organised</strong><p>Share what you’re learning and the subjects you want to focus on.</p></article><article><span><CalendarDays size={18} /></span><strong>A rhythm that suits you</strong><p>Tell us when and how long you usually like to study.</p></article><article><span><Target size={18} /></span><strong>Goals with direction</strong><p>Choose a few things you’d like your study time to help you achieve.</p></article></div><button className="primary-button" onClick={() => { setActiveStep('education'); setDraft((current) => ({ ...current, currentStep: 'education' })); }}>Start setup <ArrowRight size={17} /></button><p className="onboarding-privacy-note">You can skip optional questions and update these answers later.</p></section> : <section className="onboarding-panel">
+        <div className="onboarding-progress-heading"><div><div className="eyebrow">PERSONALISE YOUR STUDY SPACE</div><h1>{editing ? 'Update your preferences.' : 'A few details to get started.'}</h1></div><span>Step {activeIndex + 1} of {onboardingSteps.length}</span></div>
+        <div className="onboarding-stepper" aria-label="Onboarding progress">{onboardingSteps.map((step, index) => <div key={step.id} className={`onboarding-step-marker ${index <= activeIndex ? 'step-current' : ''} ${index < activeIndex ? 'step-past' : ''}`}><span>{index < activeIndex ? <Check size={13} /> : index + 1}</span><small>{step.label}</small></div>)}</div>
+        <div className="onboarding-form-content">
+          {activeStep === 'education' && <><div className="onboarding-question"><h2>Tell us what you’re learning.</h2><p>This helps Egiye use language and examples that make sense for you.</p></div><label className="onboarding-field">Education level <span className="required-star">*</span><select value={level} onChange={(event) => updateSection('education','level',event.target.value)}><option value="">Choose your education level</option>{educationLevels.map((item) => <option key={item}>{item}</option>)}</select></label><div className="onboarding-field-grid"><label className="onboarding-field">Institution <span className="optional-label">Optional</span><input value={draft.education.institution} onChange={(event) => updateSection('education','institution',event.target.value)} placeholder="School, college or organisation" /></label><label className="onboarding-field">Preferred language<select value={draft.education.preferredLanguage} onChange={(event) => updateSection('education','preferredLanguage',event.target.value)}>{languageOptions.map((item) => <option key={item}>{item}</option>)}</select></label></div>{classRelevant && <label className="onboarding-field">Class or grade <span className="optional-label">Optional</span><input value={draft.education.classOrGrade} onChange={(event) => updateSection('education','classOrGrade',event.target.value)} placeholder="For example, Grade 10" /></label>}{yearRelevant && <label className="onboarding-field">Academic year <span className="optional-label">Optional</span><input value={draft.education.academicYear} onChange={(event) => updateSection('education','academicYear',event.target.value)} placeholder="For example, Year 2" /></label>}{fieldRelevant && <label className="onboarding-field">Field of study or major <span className="optional-label">Optional</span><input value={draft.education.fieldOfStudy} onChange={(event) => updateSection('education','fieldOfStudy',event.target.value)} placeholder="For example, Biology or Design" /></label>}</>}
+          {activeStep === 'preferences' && <><div className="onboarding-question"><h2>What study rhythm feels right?</h2><p>These are starting preferences, not a schedule. You can change them whenever you like.</p></div><label className="onboarding-field">Daily study target <span className="optional-label">Optional</span><select value={draft.preferences.dailyTargetHours} onChange={(event) => updateSection('preferences','dailyTargetHours',event.target.value)}><option value="">Not set</option>{['0.5','1','1.5','2','3','4','5'].map((item) => <option key={item} value={item}>{item} {item === '1' ? 'hour' : 'hours'}</option>)}</select></label><ChoiceGroup title="Preferred study days" hint="Optional · choose any that suit you" items={days} selected={draft.preferences.studyDays} onToggle={(item) => toggleChoice('preferences','studyDays',item)} /><ChoiceGroup title="Preferred study hours" hint="Optional · time of day" items={periods} selected={draft.preferences.studyPeriods} onToggle={(item) => toggleChoice('preferences','studyPeriods',item)} /><div className="onboarding-field-grid"><label className="onboarding-field">Typical session duration <span className="optional-label">Optional</span><select value={draft.preferences.sessionMinutes} onChange={(event) => updateSection('preferences','sessionMinutes',event.target.value)}><option value="">Not set</option>{['25','30','45','60','90'].map((item) => <option key={item} value={item}>{item} minutes</option>)}</select></label><label className="onboarding-field">Preferred break <span className="optional-label">Optional</span><select value={draft.preferences.breakMinutes} onChange={(event) => updateSection('preferences','breakMinutes',event.target.value)}><option value="">Not set</option>{['5','10','15','20','30'].map((item) => <option key={item} value={item}>{item} minutes</option>)}</select></label></div><label className="onboarding-field">Subjects or learning areas <span className="optional-label">Optional</span><input value={draft.preferences.focusAreas} onChange={(event) => updateSection('preferences','focusAreas',event.target.value)} placeholder="For example, Biology, Maths, UX design" /><small>Separate multiple subjects with commas.</small></label></>}
+          {activeStep === 'availability' && <><div className="onboarding-question"><h2>When are you usually available?</h2><p>This is general availability only. Egiye won’t create or schedule sessions yet.</p></div><ChoiceGroup title="Available days" hint="Optional · choose any" items={days} selected={draft.availability.days} onToggle={(item) => toggleChoice('availability','days',item)} /><ChoiceGroup title="Available time periods" hint="Optional · choose any" items={periods} selected={draft.availability.periods} onToggle={(item) => toggleChoice('availability','periods',item)} /><label className="onboarding-field">Daily available study time <span className="optional-label">Optional</span><select value={draft.availability.dailyHours} onChange={(event) => updateSection('availability','dailyHours',event.target.value)}><option value="">Not set</option>{['0.5','1','1.5','2','3','4','5','6'].map((item) => <option key={item} value={item}>{item} {item === '1' ? 'hour' : 'hours'}</option>)}</select></label></>}
+          {activeStep === 'goals' && <><div className="onboarding-question"><h2>What would you like to work toward?</h2><p>Choose any goals that feel useful. You can leave this blank and add a personal goal later.</p></div><ChoiceGroup title="Learning goals" hint="Optional · choose any" items={goals} selected={draft.goals.selected} onToggle={(item) => toggleChoice('goals','selected',item)} /><label className="onboarding-field">Your own goal <span className="optional-label">Optional</span><textarea rows="3" maxLength="240" value={draft.goals.personal} onChange={(event) => updateSection('goals','personal',event.target.value)} placeholder="What would you like to achieve?" /></label></>}
+          {activeStep === 'review' && <><div className="onboarding-question"><h2>Review your study profile.</h2><p>Here’s what will be saved to your private Egiye workspace. You can edit any section before finishing.</p></div><ReviewGroup title="Education" onEdit={() => setActiveStep('education')} rows={[["Level", draft.education.level],['Institution',draft.education.institution],['Class or grade',draft.education.classOrGrade],['Academic year',draft.education.academicYear],['Field of study',draft.education.fieldOfStudy],['Language',draft.education.preferredLanguage]]} /><ReviewGroup title="Study preferences" onEdit={() => setActiveStep('preferences')} rows={[["Daily target",draft.preferences.dailyTargetHours ? `${draft.preferences.dailyTargetHours} hours` : 'Not set'],['Study days',draft.preferences.studyDays.join(', ')],['Preferred hours',draft.preferences.studyPeriods.join(', ')],['Session length',draft.preferences.sessionMinutes ? `${draft.preferences.sessionMinutes} minutes` : 'Not set'],['Break length',draft.preferences.breakMinutes ? `${draft.preferences.breakMinutes} minutes` : 'Not set'],['Focus areas',draft.preferences.focusAreas]]} /><ReviewGroup title="Availability" onEdit={() => setActiveStep('availability')} rows={[["Available days",draft.availability.days.join(', ')],['Time periods',draft.availability.periods.join(', ')],['Daily hours',draft.availability.dailyHours ? `${draft.availability.dailyHours} hours` : 'Not set']]} /><ReviewGroup title="Goals" onEdit={() => setActiveStep('goals')} rows={[["Selected goals",draft.goals.selected.join(', ')],['Personal goal',draft.goals.personal]]} /></>}
+        </div>
+        {error && <div className="onboarding-error" role="alert"><CircleHelp size={16} />{error}</div>}
+        <div className="onboarding-actions"><div>{activeStep !== 'education' && <button className="onboarding-previous" onClick={previous} disabled={saving}><ArrowLeft size={15} /> Previous</button>}</div><div className="onboarding-actions-right">{activeStep !== 'review' && activeStep !== 'education' && <button className="onboarding-skip" onClick={skip} disabled={saving}>Skip optional questions</button>}{activeStep !== 'review' ? <button className="primary-button" onClick={next} disabled={saving}>{saving ? <><LoaderCircle className="auth-spinner" size={16} /> Saving…</> : <>Save & continue <ArrowRight size={16} /></>}</button> : <button className="primary-button" onClick={() => persist('completed',true)} disabled={saving}>{saving ? <><LoaderCircle className="auth-spinner" size={16} /> Saving…</> : <>Complete setup <Check size={16} /></>}</button>}</div></div>
+        <button className="onboarding-save-exit" onClick={saveAndExit} disabled={saving}>{saving ? 'Saving your progress…' : 'Save progress and exit'}</button>
+      </section>}
+    </div>
+  </main>;
+}
+
+function ChoiceGroup({ title, hint, items, selected = [], onToggle }) {
+  return <fieldset className="onboarding-choice-group"><legend>{title} <small>{hint}</small></legend><div className="onboarding-chips">{items.map((item) => <button key={item} type="button" aria-pressed={selected.includes(item)} className={selected.includes(item) ? 'choice-selected' : ''} onClick={() => onToggle(item)}>{selected.includes(item) && <Check size={13} />}{item}</button>)}</div></fieldset>;
+}
+
+function ReviewGroup({ title, rows, onEdit }) {
+  const usefulRows = rows.filter(([, value]) => Array.isArray(value) ? value.length > 0 : Boolean(value?.trim?.() || value));
+  return <section className="review-group"><div><h3>{title}</h3><button onClick={onEdit}>Edit</button></div>{usefulRows.length ? <dl>{usefulRows.map(([label,value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl> : <p>No answers yet. This section is optional.</p>}</section>;
+}
+
+function ProfileUnavailable({ error, onRetry, onSignOut }) {
+  return <main className="verify-page"><Logo /><section className="verify-card"><span className="verify-icon"><CircleHelp size={23} /></span><div className="eyebrow">PROFILE NOT AVAILABLE</div><h1>We couldn’t load your workspace.</h1><p>Your account is still signed in, but Egiye couldn’t read your saved onboarding information. Check your connection and Firestore rules, then retry.</p><div className="form-message auth-error" role="alert">{error}</div><button className="primary-button auth-submit" onClick={onRetry}><RefreshCw size={16} /> Try again</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></section></main>;
 }
 
 function VerificationPage({ user, configured, loading, error, success, onResend, onCheck, onSignOut }) {

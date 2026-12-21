@@ -17,6 +17,7 @@ export const firebaseConfigured = requiredConfigKeys.every((key) => {
 });
 
 const app = firebaseConfigured ? initializeApp(config) : null;
+export const firebaseApp = app;
 export const auth = app ? getAuth(app) : null;
 export const googleProvider = app ? new GoogleAuthProvider() : null;
 
