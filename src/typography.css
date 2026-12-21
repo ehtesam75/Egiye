@@ -1,0 +1,334 @@
+/* Shared readable type scale */
+:root {
+  --font-caption: .8125rem;
+  --font-small: .875rem;
+  --font-body: 1rem;
+  --font-large: 1.125rem;
+  --font-heading-sm: 1.25rem;
+}
+
+/* Workspace navigation and shared controls */
+.eyebrow,
+.nav-caption,
+.workspace-switch small,
+.profile-name small,
+.crumb,
+.crumb strong,
+.top-date,
+.sidebar .tip-card p,
+.placeholder-breadcrumb,
+.auth-side-foot {
+  font-size: var(--font-caption);
+}
+.nav-link,
+.workspace-switch strong,
+.profile-name strong,
+.primary-button,
+.text-link,
+.topbar .notice-title,
+.notice-empty small,
+.notice-empty strong {
+  font-size: var(--font-small);
+}
+.nav-link { min-height: 40px; height: auto; }
+.nav-caption { letter-spacing: .08em; }
+
+/* Public landing page */
+.landing-nav nav>a:not(.landing-cta),
+.landing-cta,
+.hero-note,
+.trust-strip i,
+.trust-strip>span,
+.feature-card-top>small,
+.landing-footer>span,
+.landing-footer>small {
+  font-size: var(--font-caption);
+}
+.hero-lede,
+.feature-intro>p,
+.feature-card p {
+  font-size: var(--font-small);
+  line-height: 1.7;
+}
+.feature-card h3 { font-size: 1.25rem; }
+.public-site .public-links>a { font-size: var(--font-small); }
+.public-site .public-nav-cta,
+.public-site .public-secondary-link,
+.public-site .public-hero-actions .primary-button { font-size: var(--font-small); }
+.public-site .step-card>p,
+.public-site .capability-card p,
+.public-site .showcase-copy>p,
+.public-site .why-copy>p,
+.public-site .public-final-cta>p { font-size: var(--font-small); }
+.public-site .footer-brand-column>p,
+.public-site .footer-brand-column>span,
+.public-site .footer-link-column>strong,
+.public-site .footer-link-column>a,
+.public-site .footer-link-column>span,
+.public-site .footer-legal-notes>div>a,
+.public-site .footer-legal-notes>div>span { font-size: var(--font-caption); }
+
+/* Dashboard hierarchy */
+.dash-eyebrow { font-size: var(--font-caption); }
+.dash-heading>div>p { font-size: var(--font-small); }
+.dashboard-welcome-actions .primary-button { font-size: var(--font-small); }
+.dashboard-secondary-link { font-size: var(--font-caption); }
+.stat-top,
+.stat-bottom,
+.panel-heading p,
+.period-select,
+.timeline-time,
+.timeline-info small,
+.panel-link,
+.add-activity,
+.subject-label span,
+.subject-percent,
+.task-item>div small,
+.task-footer,
+.dash-footer,
+.dashboard-date-pill,
+.dashboard-data-note,
+.dashboard-unavailable-row>span,
+.dashboard-unavailable-row>strong,
+.dashboard-focus-areas>span,
+.dashboard-focus-areas>div>span,
+.dashboard-goal-title>div>span,
+.dashboard-goal-progress>span,
+.dashboard-goal-progress>strong,
+.dashboard-subject-name>small,
+.dashboard-subject-progress>strong,
+.dashboard-subject-overview>span,
+.dashboard-subject-attention,
+.dashboard-planner-list>a small,
+.dashboard-planner-deadlines,
+.dashboard-actions-note {
+  font-size: var(--font-caption);
+}
+.panel-heading h2 { font-size: 1.25rem; }
+.timeline-info strong,
+.subject-label strong,
+.task-item>div strong,
+.dashboard-overview-list>div>span,
+.dashboard-overview-list>div>strong,
+.dashboard-planner-list>a strong {
+  font-size: var(--font-small);
+}
+.dashboard-empty-copy>strong { font-size: var(--font-large); }
+.dashboard-empty-copy>p,
+.dashboard-empty>a { font-size: var(--font-caption); }
+.dashboard-action-card>div>strong { font-size: var(--font-caption); }
+.dashboard-action-card>div>small { font-size: var(--font-caption); line-height: 1.45; }
+.dashboard-subject-name>strong { font-size: var(--font-caption); }
+.dashboard-subject-overview>strong { font-size: var(--font-small); }
+.dashboard-goal-title>div>strong { font-size: var(--font-caption); }
+.dashboard-planner-deadlines { line-height: 1.5; }
+.placeholder-content>p,
+.coming-card p { font-size: var(--font-small); }
+.coming-card strong { font-size: var(--font-caption); }
+
+/* Account and onboarding forms */
+.auth-back,
+.auth-heading .eyebrow,
+.auth-heading>p,
+.auth-form-wrap form>label,
+.input-wrap input,
+.remember,
+.auth-submit,
+.auth-switch,
+.auth-legal,
+.form-message,
+.auth-config-notice,
+.auth-demo-note,
+.verify-resend,
+.verify-signout,
+.verify-card>p,
+.onboarding-user,
+.onboarding-text-button,
+.onboarding-progress-heading>span,
+.onboarding-question p,
+.onboarding-field,
+.onboarding-field small,
+.onboarding-choice-group legend,
+.onboarding-previous,
+.onboarding-skip,
+.onboarding-error,
+.onboarding-saved,
+.review-group dt,
+.review-group dd,
+.review-group>div>button,
+.review-group>p,
+.onboarding-save-exit,
+.onboarding-welcome>.primary-button,
+.onboarding-actions .primary-button {
+  font-size: var(--font-caption);
+}
+.auth-heading>p,
+.verify-card>p,
+.onboarding-question p,
+.onboarding-field input,
+.onboarding-field select,
+.onboarding-field textarea,
+.onboarding-chips>button,
+.review-group dd,
+.review-group>p { font-size: var(--font-small); }
+.auth-heading .eyebrow,
+.onboarding-progress-heading .eyebrow { font-size: var(--font-caption); }
+
+/* Subject and syllabus pages */
+.subjects-page-heading .eyebrow,
+.subject-chapters-title .eyebrow,
+.subject-modal .eyebrow,
+.subject-summary-card small,
+.subject-card-progress>small,
+.subject-card-bottom>span,
+.subject-card-bottom>a,
+.subject-card-restore,
+.subject-detail-tags>span:not(.subject-priority),
+.subject-priority,
+.subject-chapter-name small,
+.subject-chapter-description,
+.subject-topic-tags span,
+.subject-empty-topics,
+.subject-empty-chapters p,
+.subject-editor-form label>small {
+  font-size: var(--font-caption);
+}
+.subjects-page-heading p,
+.subjects-browser-heading p,
+.subject-progress-heading p,
+.subject-card-main p,
+.subjects-empty p,
+.subjects-not-found p,
+.subject-detail-main p,
+.subject-chapter-name strong,
+.subject-topic-main>p,
+.subject-editor-form input,
+.subject-editor-form select,
+.subject-editor-form textarea,
+.subject-editor-form>label,
+.subject-form-row>label,
+.subject-modal-actions>button,
+.subjects-feedback,
+.subjects-inline-error {
+  font-size: var(--font-small);
+}
+.subjects-browser-heading h2,
+.subject-progress-heading h2,
+.subject-chapters-title h2 { font-size: var(--font-heading-sm); }
+.subject-card-main h3,
+.subject-topic-main>strong { font-size: var(--font-large); }
+.subject-card-progress>div:first-child,
+.chapter-progress>div:first-child,
+.subject-card-progress>div:first-child strong,
+.chapter-progress>div:first-child strong,
+.subject-topic-tags span,
+.topic-status-select select,
+.subject-detail-actions button { font-size: var(--font-caption); }
+.subject-summary-card strong { font-size: var(--font-large); }
+
+/* Study planner */
+.planner-eyebrow,
+.planner-stat small,
+.planner-stat p,
+.planner-today-button,
+.planner-view-switch button,
+.planner-calendar-subhead>span,
+.planner-calendar-subhead>button,
+.planner-weekday-row>span,
+.planner-weekday-row>button small,
+.planner-activity-time,
+.planner-activity-body small,
+.planner-activity-duration,
+.planner-activity-status,
+.planner-calendar-legend,
+.planner-calendar-legend small,
+.planner-day-date>span,
+.planner-panel-heading p,
+.planner-day-summary-grid span,
+.planner-day-summary-grid small,
+.planner-availability-info small,
+.planner-side-link,
+.planner-suggestion>p,
+.planner-suggestion>small,
+.planner-suggestion>button,
+.planner-side-note,
+.planner-empty strong,
+.planner-empty p,
+.planner-deadline-list small,
+.planner-deadline-list time,
+.planner-loading,
+.planner-load-error,
+.planner-form label,
+.planner-recurrence>label,
+.planner-form label>small,
+.planner-field-hint,
+.planner-conflict-warning p,
+.planner-conflict-warning span,
+.planner-form-error,
+.planner-modal-actions>button,
+.planner-priority,
+.planner-detail-title p,
+.planner-detail dt,
+.planner-detail dd,
+.planner-detail section h3,
+.planner-detail section p,
+.planner-recurring-note,
+.planner-related-link,
+.planner-detail-actions>button {
+  font-size: var(--font-caption);
+}
+.planner-primary,
+.planner-feedback,
+.planner-period-navigation h2,
+.planner-month-date,
+.planner-activity-body strong,
+.planner-calendar-empty>strong,
+.planner-calendar-empty>button,
+.planner-suggestion-heading strong,
+.planner-deadline-list strong,
+.planner-form input,
+.planner-form select,
+.planner-form textarea,
+.planner-conflict-warning strong,
+.planner-modal>header h2 {
+  font-size: var(--font-small);
+}
+.planner-panel-heading h2 { font-size: var(--font-heading-sm); }
+.planner-stat strong { font-size: 1.375rem; }
+.planner-weekday-row>button strong { font-size: var(--font-small); }
+.planner-activity-chip strong { font-size: var(--font-caption); line-height: 1.4; }
+.planner-activity-chip small { font-size: .75rem; }
+.planner-empty-day,
+.planner-calendar-empty>p,
+.planner-availability-info p,
+.planner-suggestion>button,
+.planner-form label>small,
+.planner-field-hint,
+.planner-conflict-warning p,
+.planner-detail dd,
+.planner-detail section p { font-size: var(--font-caption); }
+.planner-day-summary-grid strong { font-size: var(--font-large); }
+.planner-suggestion-heading strong,
+.planner-empty strong { font-size: var(--font-caption); }
+.planner-detail-title h2 { font-size: 1.75rem; }
+.planner-detail-actions>button { min-height: 40px; }
+.planner-month-events .planner-activity-chip strong,
+.planner-more-events { font-size: .6875rem; }
+
+@media (max-width: 760px) {
+  .crumb,.crumb strong,.dash-eyebrow,.stat-bottom,.panel-heading p,.chart-summary>span,
+  .timeline-time,.timeline-info small,.panel-link,.add-activity,.subject-label span,
+  .task-item>div small,.task-footer,.dash-footer,.dashboard-date-pill,
+  .dashboard-data-note,.dashboard-unavailable-row>span,.dashboard-unavailable-row>strong,
+  .dashboard-goal-progress>span,.dashboard-goal-progress>strong,
+  .dashboard-subject-name>small,.dashboard-planner-list>a small,
+  .dashboard-planner-deadlines { font-size: var(--font-caption); }
+  .dash-heading>div>p { font-size: var(--font-caption); }
+  .dashboard-action-card>div>strong { font-size: var(--font-caption); }
+  .dashboard-action-card>div>small { font-size: var(--font-caption); }
+  .planner-weekday-row>button small { font-size: var(--font-caption); }
+  .planner-activity-chip strong { font-size: var(--font-caption); }
+  .planner-activity-chip small { font-size: .6875rem; }
+  .planner-month-events .planner-activity-chip strong,
+  .planner-more-events { font-size: .6875rem; }
+}
