@@ -174,6 +174,7 @@ export default function PlannerPage({ user, profile }) {
           <div className="planner-calendar-legend"><span><i className="legend-pending" /> Pending</span><span><i className="legend-complete" /> Completed</span><span><i className="legend-overdue" /> Past due</span><small>Drag a pending activity to another date to reschedule it.</small></div>
         </section>
         <section className="planner-day-summary panel"><div className="planner-panel-heading"><div><h2>{selectedDate === today ? 'Today at a glance' : formatDate(selectedDate, { weekday: 'long', month: 'long', day: 'numeric' })}</h2><p>Planned time compared with your onboarding preferences</p></div><span><CalendarDays size={16} /></span></div>{planError ? <PlannerLoadError message="Daily totals are unavailable until your saved activities can load." /> : <DaySummary plans={plans.filter((plan) => plan.scheduledDate === selectedDate)} date={selectedDate} availability={availability} dailyTarget={dailyTarget} />}</section>
+        {view !== 'month' && <UpcomingDeadlinesCard deadlines={upcomingDeadlines} onSelect={setSelectedPlan} className="planner-main-deadlines" />}
       </main>
 
       <aside className="planner-sidebar">
@@ -186,9 +187,7 @@ export default function PlannerPage({ user, profile }) {
           {suggestions.length ? <div className="planner-suggestion-list">{suggestions.slice(0, 4).map((suggestion) => <article className="planner-suggestion" key={`${suggestion.topicId}-${suggestion.scheduledDate}`}><div className="planner-suggestion-heading"><span style={{ '--subject-color': suggestion.subjectColor }} /><strong>{suggestion.title}</strong></div><p>{suggestion.subjectName} · {suggestion.topicName}</p><small>{formatDate(suggestion.scheduledDate, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(suggestion.startTime)} · {formatDuration(suggestion.durationMinutes)}</small><button onClick={() => makeSuggestionEditable(suggestion)}><Pencil size={13} /> Review suggestion</button></article>)}</div> : <PlannerEmpty icon={Compass} title={Object.keys(subjectDetails).length ? 'No topics need a plan' : 'Add subjects to get suggestions'} detail={Object.keys(subjectDetails).length ? 'Your existing topics are complete, or there are no topics to schedule.' : 'Suggestions use your actual subjects, topic difficulty and priorities.'} />}
           <p className="planner-side-note">Suggestions open as editable drafts. They never replace your existing schedule.</p>
         </section>
-        <section className="planner-side-card panel"><div className="planner-panel-heading"><div><h2>Upcoming deadlines</h2><p>From your planned activities</p></div><span><CalendarDays size={16} /></span></div>
-          {upcomingDeadlines.length ? <div className="planner-deadline-list">{upcomingDeadlines.map((plan) => <button key={plan.id} onClick={() => setSelectedPlan(plan)}><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study activity'}</small></span><time>{formatDate(plan.deadline, { month: 'short', day: 'numeric' })}</time></button>)}</div> : <PlannerEmpty icon={CalendarDays} title="No upcoming deadlines" detail="Optional deadlines added to activities will appear here." />}
-        </section>
+        {view === 'month' && <UpcomingDeadlinesCard deadlines={upcomingDeadlines} onSelect={setSelectedPlan} />}
       </aside>
     </div>
 
@@ -251,6 +250,12 @@ function AvailabilitySummary({ availability, dailyTarget }) {
   const days = Array.isArray(availability.days) ? availability.days : [];
   const periods = Array.isArray(availability.periods) ? availability.periods : [];
   return <div className="planner-availability-info">{days.length ? <div><small>Preferred days</small><p>{days.map((day) => day.slice(0, 3)).join(' · ')}</p></div> : <div><small>Preferred days</small><p>Not set</p></div>}{periods.length ? <div><small>Available periods</small><p>{periods.join(' · ')}</p></div> : <div><small>Available periods</small><p>Not set</p></div>}<div><small>Daily available study time</small><p>{availability.dailyHours ? `${availability.dailyHours} ${Number(availability.dailyHours) === 1 ? 'hour' : 'hours'}` : 'Not set'}</p></div><div><small>Daily study target</small><p>{dailyTarget ? `${dailyTarget} ${dailyTarget === 1 ? 'hour' : 'hours'}` : 'Not set'}</p></div></div>;
+}
+
+function UpcomingDeadlinesCard({ deadlines, onSelect, className = '' }) {
+  return <section className={`planner-side-card panel ${className}`}><div className="planner-panel-heading"><div><h2>Upcoming deadlines</h2><p>From your planned activities</p></div><span><CalendarDays size={16} /></span></div>
+    {deadlines.length ? <div className="planner-deadline-list">{deadlines.map((plan) => <button key={plan.id} onClick={() => onSelect(plan)}><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study activity'}</small></span><time>{formatDate(plan.deadline, { month: 'short', day: 'numeric' })}</time></button>)}</div> : <PlannerEmpty icon={CalendarDays} title="No upcoming deadlines" detail="Optional deadlines added to activities will appear here." />}
+  </section>;
 }
 
 function ActivityEditor({ editor, subjects, subjectDetails, saving, onClose, onSave }) {
