@@ -332,3 +332,81 @@
   .planner-month-events .planner-activity-chip strong,
   .planner-more-events { font-size: .6875rem; }
 }
+
+/* Phase 08: task management hierarchy */
+.tasks-heading .eyebrow,
+.tasks-summary-card small,
+.tasks-summary-card p,
+.tasks-filter-tabs button,
+.tasks-filter-row>label>span,
+.tasks-filter-label,
+.task-card-copy>small,
+.task-priority,
+.task-progress-title,
+.task-progress-summary>small,
+.task-card-date,
+.task-status-select select,
+.tasks-section-heading p,
+.tasks-section-heading button,
+.tasks-recent-list small,
+.tasks-empty>p,
+.tasks-loading,
+.tasks-load-error,
+.task-detail-heading>div>span,
+.task-detail-heading>div>p,
+.task-comparison-heading>strong,
+.task-compare-line,
+.task-compare-line small,
+.task-no-target,
+.task-detail-facts dt,
+.task-detail-facts dd,
+.task-detail-copy p,
+.task-topic-link,
+.task-detail-actions>button,
+.task-status-actions>span,
+.task-status-actions>button,
+.task-history>.tasks-section-heading>span,
+.task-history-date,
+.task-history-entry>strong,
+.task-history-entry>small,
+.task-history-entry>p,
+.task-history-metrics>span,
+.task-history-empty,
+.task-history-error,
+.progress-form-context span,
+.task-split-context {
+  font-size: var(--font-caption);
+}
+.tasks-heading p,
+.tasks-primary,
+.tasks-search input,
+.tasks-browser-heading h2,
+.tasks-section-heading h2,
+.task-card-copy>strong,
+.tasks-recent-list strong,
+.task-detail-heading h2,
+.task-comparison-heading h3,
+.task-detail-copy h3,
+.task-history h3,
+.task-form>label,
+.task-form-row>label,
+.task-form input,
+.task-form select,
+.task-form textarea,
+.task-modal-actions>button,
+.progress-form-context strong {
+  font-size: var(--font-small);
+}
+.tasks-heading h1 { font-size: 2rem; }
+.tasks-summary-card strong { font-size: 1.375rem; }
+.task-modal>header h2 { font-size: var(--font-heading-sm); }
+.dashboard-task-progress>div>span,
+.dashboard-task-progress>small,
+.dashboard-task-progress-stats>span,
+.dashboard-activity-group>h3,
+.dashboard-activity-empty { font-size: var(--font-caption); }
+.dashboard-task-progress>div>strong { font-size: 1.5rem; }
+
+@media (max-width: 760px) {
+  .tasks-heading h1 { font-size: 1.75rem; }
+}

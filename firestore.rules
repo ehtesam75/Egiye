@@ -25,6 +25,11 @@ service cloud.firestore {
 
       match /studyPlans/{planId} {
         allow read, write: if isOwner(userId);
+
+        match /progressHistory/{entryId} {
+          allow read, write: if isOwner(userId)
+            && exists(/databases/$(database)/documents/users/$(userId)/studyPlans/$(planId));
+        }
       }
     }
   }

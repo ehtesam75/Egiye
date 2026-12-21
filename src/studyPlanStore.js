@@ -1,5 +1,9 @@
-import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
+import {
+  addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction,
+  serverTimestamp, updateDoc, writeBatch,
+} from 'firebase/firestore';
 import { db } from './firestoreClient.js';
+import { taskAchievement, taskStatuses, taskStatus, targetTypes } from './taskProgress.js';
 
 function plansPath(uid) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
@@ -37,6 +41,13 @@ export async function createStudyPlans(uid, values, dates = [values.scheduledDat
       ...clean,
       scheduledDate,
       status: 'pending',
+      taskStatus: 'Not Started',
+      targetType: clean.targetType || 'none',
+      targetQuantity: clean.targetQuantity ?? null,
+      targetUnit: clean.targetUnit || '',
+      completedQuantity: 0,
+      actualDurationMinutes: 0,
+      completionPercent: 0,
       recurrenceGroupId,
       recurrence: recurrenceGroupId ? values.recurrence : null,
       createdAt: serverTimestamp(),
@@ -49,18 +60,199 @@ export async function createStudyPlans(uid, values, dates = [values.scheduledDat
 
 export async function updateStudyPlan(uid, planId, values) {
   const clean = cleanPlan(values);
-  const { updateDoc } = await import('firebase/firestore');
   await updateDoc(planPath(uid, planId), { ...clean, updatedAt: serverTimestamp() });
 }
 
-export async function setStudyPlanStatus(uid, planId, status) {
-  if (!['pending', 'completed'].includes(status)) throw new Error('Invalid study activity status.');
-  const { updateDoc } = await import('firebase/firestore');
-  await updateDoc(planPath(uid, planId), { status, completedAt: status === 'completed' ? serverTimestamp() : null, updatedAt: serverTimestamp() });
+export async function createTask(uid, values) {
+  const clean = cleanTask(values);
+  const ref = await addDoc(plansPath(uid), {
+    ...clean,
+    kind: 'task',
+    status: 'pending',
+    taskStatus: 'Not Started',
+    completedQuantity: 0,
+    actualDurationMinutes: 0,
+    completionPercent: 0,
+    recurrenceGroupId: '',
+    recurrence: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function updateTask(uid, planId, values) {
+  const clean = cleanTask(values);
+  const ref = planPath(uid, planId);
+  const historyRef = doc(collection(ref, 'progressHistory'));
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) throw new Error('This task no longer exists. Refresh the list and try again.');
+    const current = snapshot.data();
+    const previousStatus = taskStatus(current);
+    const hasMeasuredProgress = (current.targetType === 'quantity' && Number(current.completedQuantity || 0) > 0)
+      || (current.targetType === 'duration' && Number(current.actualDurationMinutes || 0) > 0)
+      || (current.targetType === 'percentage' && Number(current.completionPercent || 0) > 0);
+    const targetChanged = (current.targetType || 'none') !== clean.targetType
+      || (current.targetUnit || '') !== clean.targetUnit;
+    if (hasMeasuredProgress && targetChanged) {
+      throw new Error('This task already has progress. Keep the same target type and unit so its history remains comparable. You can still reduce the target.');
+    }
+    transaction.update(ref, {
+      ...clean,
+      status: clean.taskStatus === 'Completed' ? 'completed' : 'pending',
+      completedAt: clean.taskStatus === 'Completed' ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+    if (previousStatus !== clean.taskStatus) transaction.set(historyRef, {
+      type: 'status', previousStatus, status: clean.taskStatus, createdAt: serverTimestamp(),
+    });
+  });
+}
+
+export async function setStudyPlanStatus(uid, planId, requestedStatus) {
+  const status = requestedStatus === 'completed' ? 'Completed' : requestedStatus === 'pending' ? 'Not Started' : requestedStatus;
+  if (!taskStatuses.includes(status)) throw new Error('Choose a valid task status.');
+  const ref = planPath(uid, planId);
+  const historyRef = doc(collection(ref, 'progressHistory'));
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) throw new Error('This activity no longer exists. Refresh and try again.');
+    const previousStatus = taskStatus(snapshot.data());
+    transaction.update(ref, {
+      taskStatus: status,
+      status: status === 'Completed' ? 'completed' : 'pending',
+      completedAt: status === 'Completed' ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+    if (previousStatus !== status) transaction.set(historyRef, {
+      type: 'status', previousStatus, status, createdAt: serverTimestamp(),
+    });
+  });
+}
+
+export async function recordTaskProgress(uid, planId, values) {
+  const ref = planPath(uid, planId);
+  const historyRef = doc(collection(ref, 'progressHistory'));
+  const quantityAdded = finiteNonNegative(values.quantityAdded ?? 0, 'Completed quantity');
+  const durationAdded = finiteNonNegative(values.durationAdded ?? 0, 'Actual study duration');
+  const percentInput = values.percentComplete === '' || values.percentComplete == null ? null : Number(values.percentComplete);
+  if (percentInput != null && (!Number.isFinite(percentInput) || percentInput < 0 || percentInput > 100)) {
+    throw new Error('Completion percentage must be between 0 and 100.');
+  }
+  const status = values.status && taskStatuses.includes(values.status) ? values.status : null;
+  let savedRecord;
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) throw new Error('This task no longer exists. Refresh and try again.');
+    const current = { id: snapshot.id, ...snapshot.data() };
+    const type = current.targetType || 'none';
+    if (type === 'quantity' && quantityAdded <= 0) throw new Error('Enter a quantity greater than zero.');
+    if (type === 'duration' && durationAdded <= 0) throw new Error('Enter the actual minutes studied.');
+    if (type === 'percentage' && percentInput == null) throw new Error('Enter a completion percentage.');
+    if (type === 'none' && percentInput != null) current.targetType = 'percentage';
+    if (type === 'none' && percentInput == null && !String(values.accomplished || '').trim()) {
+      throw new Error('Describe what you accomplished or enter a completion percentage.');
+    }
+
+    const completedQuantity = Number(current.completedQuantity || 0) + quantityAdded;
+    const actualDurationMinutes = Number(current.actualDurationMinutes || 0) + durationAdded;
+    const targetType = current.targetType || type;
+    const targetQuantity = targetType === 'percentage' && !Number(current.targetQuantity) ? 100 : current.targetQuantity;
+    const completionPercent = targetType === 'percentage'
+      ? percentInput == null ? Number(current.completionPercent || 0) : percentInput
+      : Number(current.completionPercent || 0);
+    const nextStatus = status || taskStatus(current);
+    const next = {
+      ...current,
+      targetType,
+      targetQuantity,
+      completedQuantity,
+      actualDurationMinutes,
+      completionPercent,
+      taskStatus: nextStatus,
+      status: nextStatus === 'Completed' ? 'completed' : 'pending',
+    };
+    const achievement = taskAchievement(next);
+    const entry = {
+      type: 'progress',
+      accomplished: String(values.accomplished || '').trim().slice(0, 1200),
+      quantityAdded,
+      quantityAfter: completedQuantity,
+      targetUnit: current.targetUnit || '',
+      durationAdded,
+      durationAfter: actualDurationMinutes,
+      percentRecorded: targetType === 'percentage' ? percentInput : null,
+      achievementAfter: achievement,
+      difficulty: normalizeRating(values.difficulty),
+      focus: normalizeRating(values.focus),
+      needsRevision: Boolean(values.needsRevision),
+      notes: String(values.notes || '').trim().slice(0, 1600),
+      statusBefore: taskStatus(current),
+      statusAfter: nextStatus,
+      createdAt: serverTimestamp(),
+    };
+    transaction.update(ref, {
+      targetType,
+      targetQuantity,
+      completedQuantity,
+      actualDurationMinutes,
+      completionPercent,
+      taskStatus: nextStatus,
+      status: nextStatus === 'Completed' ? 'completed' : 'pending',
+      completedAt: nextStatus === 'Completed' ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+    transaction.set(historyRef, entry);
+    savedRecord = { ...next, achievement, historyEntry: entry };
+  });
+
+  if (values.needsRevision && savedRecord.subjectId && savedRecord.chapterId && savedRecord.topicId) {
+    try {
+      const subjectStore = await import('./subjectStore.js');
+      const subject = await subjectStore.getSubjectDetails(uid, savedRecord.subjectId);
+      const chapter = subject?.chapters?.find((item) => item.id === savedRecord.chapterId);
+      const topic = chapter?.topics?.find((item) => item.id === savedRecord.topicId);
+      if (topic && topic.status !== 'Needs Revision') {
+        await subjectStore.updateTopic(uid, savedRecord.subjectId, savedRecord.chapterId, savedRecord.topicId, { ...topic, status: 'Needs Revision' });
+      }
+    } catch (error) {
+      savedRecord.revisionUpdateError = error?.message || 'The topic revision status could not be updated.';
+    }
+  }
+  return savedRecord;
+}
+
+export async function getTaskProgressHistory(uid, planId) {
+  const snapshot = await getDocs(collection(planPath(uid, planId), 'progressHistory'));
+  return snapshot.docs.map(fromSnapshot).sort((a, b) => timestampMillis(a.createdAt) - timestampMillis(b.createdAt));
+}
+
+export async function splitTask(uid, plan, values) {
+  const childId = await createTask(uid, {
+    ...plan,
+    ...values,
+    subjectId: plan.subjectId || '',
+    subjectName: plan.subjectName || '',
+    subjectColor: plan.subjectColor || '#4f8060',
+    chapterId: plan.chapterId || '',
+    chapterName: plan.chapterName || '',
+    topicId: plan.topicId || '',
+    topicName: plan.topicName || '',
+    parentPlanId: plan.id,
+  });
+  return childId;
 }
 
 export async function deleteStudyPlan(uid, planId) {
-  await deleteDoc(planPath(uid, planId));
+  const ref = planPath(uid, planId);
+  const history = await getDocs(collection(ref, 'progressHistory'));
+  for (let start = 0; start < history.docs.length; start += 450) {
+    const batch = writeBatch(db);
+    history.docs.slice(start, start + 450).forEach((item) => batch.delete(item.ref));
+    await batch.commit();
+  }
+  await deleteDoc(ref);
 }
 
 function cleanPlan(values) {
@@ -92,10 +284,72 @@ function cleanPlan(values) {
     deadline: values.deadline || '',
     notes: String(values.notes || '').trim().slice(0, 2000),
     timeZone: values.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    ...(targetTypes.includes(values.targetType) ? {
+      targetType: values.targetType,
+      targetQuantity: values.targetQuantity === '' || values.targetQuantity == null ? null : finiteNonNegative(values.targetQuantity, 'Planned target'),
+      targetUnit: String(values.targetUnit || '').trim().slice(0, 40),
+    } : {}),
+  };
+}
+
+function cleanTask(values) {
+  const title = String(values.title || '').trim();
+  if (!title) throw new Error('Task title is required.');
+  const targetType = targetTypes.includes(values.targetType) ? values.targetType : 'none';
+  const targetQuantity = values.targetQuantity === '' || values.targetQuantity == null ? null : finiteNonNegative(values.targetQuantity, 'Planned target');
+  if (targetType !== 'none' && (!targetQuantity || targetQuantity <= 0)) throw new Error('Enter a planned target greater than zero.');
+  if (targetType === 'percentage' && targetQuantity > 100) throw new Error('A completion target cannot exceed 100%.');
+  const targetUnit = targetType === 'duration' ? 'minutes' : targetType === 'quantity' ? String(values.targetUnit || '').trim().slice(0, 40) : '';
+  if (targetType === 'quantity' && !targetUnit) throw new Error('Choose a unit for the planned quantity.');
+  const scheduledDate = values.scheduledDate || '';
+  if (scheduledDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) throw new Error('Choose a valid scheduled date.');
+  const deadline = values.deadline || '';
+  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Error('Choose a valid deadline.');
+  let startTime = values.startTime || '';
+  let endTime = values.endTime || '';
+  let durationMinutes = Number(values.durationMinutes || 0);
+  if (startTime || endTime) {
+    if (!scheduledDate) throw new Error('Choose a date before adding a scheduled time.');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) throw new Error('Choose valid start and end times.');
+    durationMinutes = timeMinutes(endTime) - timeMinutes(startTime);
+    if (durationMinutes <= 0 || durationMinutes > 720) throw new Error('End time must be after start time and no more than 12 hours later.');
+  } else {
+    startTime = '';
+    endTime = '';
+    durationMinutes = 0;
+  }
+  const priority = ['Low', 'Medium', 'High'].includes(values.priority) ? values.priority : 'Medium';
+  return {
+    title: title.slice(0, 120),
+    description: String(values.description || '').trim().slice(0, 1200),
+    subjectId: values.subjectId || '', subjectName: values.subjectName || '', subjectColor: values.subjectColor || '#4f8060',
+    chapterId: values.chapterId || '', chapterName: values.chapterName || '', topicId: values.topicId || '', topicName: values.topicName || '',
+    scheduledDate, startTime, endTime, durationMinutes,
+    priority, deadline,
+    notes: String(values.notes || '').trim().slice(0, 2000),
+    timeZone: values.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    targetType, targetQuantity, targetUnit,
+    taskStatus: taskStatuses.includes(values.taskStatus) ? values.taskStatus : 'Not Started',
+    parentPlanId: values.parentPlanId || '',
   };
 }
 
 function timeMinutes(value) {
   const [hours, minutes] = value.split(':').map(Number);
   return hours * 60 + minutes;
+}
+
+function finiteNonNegative(value, label) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) throw new Error(`${label} must be a non-negative number.`);
+  return number;
+}
+
+function normalizeRating(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(5, Math.max(1, Math.round(number))) : null;
+}
+
+function timestampMillis(value) {
+  return typeof value?.toMillis === 'function' ? value.toMillis() : Number(value || 0);
 }

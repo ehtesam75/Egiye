@@ -4,6 +4,7 @@ import {
   ChevronLeft, ChevronRight, Clock3, Compass, LoaderCircle, Pencil, Plus,
   Repeat2, Sparkles, Trash2, X,
 } from 'lucide-react';
+import { isTaskCompleted, isTaskOpen, taskStatus } from './taskProgress.js';
 import './planner.css';
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -77,7 +78,7 @@ export default function PlannerPage({ user, profile }) {
 
   const today = localDateKey(new Date());
   const todayPlans = plans.filter((plan) => plan.scheduledDate === today);
-  const upcomingDeadlines = plans.filter((plan) => plan.deadline && plan.deadline >= today && plan.status !== 'completed')
+  const upcomingDeadlines = plans.filter((plan) => plan.deadline && plan.deadline >= today && isTaskOpen(plan))
     .sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 4);
   const dailyTarget = Number(profile?.preferences?.dailyTargetHours || 0);
   const availability = profile?.availability || {};
@@ -125,7 +126,7 @@ export default function PlannerPage({ user, profile }) {
   };
 
   const movePlan = async (plan, date) => {
-    if (!plan || !date || plan.scheduledDate === date || plan.status === 'completed') return;
+    if (!plan || !date || plan.scheduledDate === date || !isTaskOpen(plan)) return;
     const values = { ...plan, scheduledDate: date };
     const conflicts = findConflicts(plans, values, [date], plan.id);
     const message = conflicts.length
@@ -158,8 +159,8 @@ export default function PlannerPage({ user, profile }) {
     <section className="planner-stats" aria-label="Today's study plan">
       <PlannerStat icon={CalendarDays} label="Planned today" value={plansReady && !planError ? todayPlans.length : '—'} detail={plansReady && planError ? 'Schedule unavailable' : `${todayPlans.reduce((sum, plan) => sum + Number(plan.durationMinutes || 0), 0)} min scheduled`} />
       <PlannerStat icon={Clock3} label="Planned study time" value={plansReady && !planError ? formatDuration(todayPlans.reduce((sum, plan) => sum + Number(plan.durationMinutes || 0), 0)) : '—'} detail="From today's activities" />
-      <PlannerStat icon={Check} label="Completed" value={plansReady && !planError ? todayPlans.filter((plan) => plan.status === 'completed').length : '—'} detail="Scheduled for today" />
-      <PlannerStat icon={ArrowRight} label="Pending" value={plansReady && !planError ? todayPlans.filter((plan) => plan.status !== 'completed').length : '—'} detail="Still on your plan" />
+      <PlannerStat icon={Check} label="Completed" value={plansReady && !planError ? todayPlans.filter(isTaskCompleted).length : '—'} detail="Scheduled for today" />
+      <PlannerStat icon={ArrowRight} label="Remaining" value={plansReady && !planError ? todayPlans.filter(isTaskOpen).length : '—'} detail="Not completed or skipped" />
     </section>
 
     <div className="planner-layout">
@@ -229,11 +230,12 @@ function CalendarView({ view, selectedDate, plans, onSelectDate, onSelectPlan, o
 }
 
 function ActivityBlock({ plan, onSelect }) {
-  return <button className={`planner-activity-block ${plan.status === 'completed' ? 'activity-completed' : isPast(plan) ? 'activity-overdue' : ''}`} onClick={onSelect}><span className="planner-activity-time">{formatTime(plan.startTime)} – {formatTime(plan.endTime)}</span><span className="planner-activity-body"><strong>{plan.title}</strong><small>{plan.subjectName ? `${plan.subjectName}${plan.topicName ? ` · ${plan.topicName}` : ''}` : 'General study activity'}</small></span><span className="planner-activity-duration">{formatDuration(plan.durationMinutes)}</span><span className="planner-activity-status">{plan.status === 'completed' ? 'Completed' : isPast(plan) ? 'Pending · past' : 'Pending'}</span></button>;
+  const status = taskStatus(plan);
+  return <button className={`planner-activity-block ${isTaskCompleted(plan) ? 'activity-completed' : isPast(plan) ? 'activity-overdue' : ''}`} onClick={onSelect}><span className="planner-activity-time">{formatTime(plan.startTime)} – {formatTime(plan.endTime)}</span><span className="planner-activity-body"><strong>{plan.title}</strong><small>{plan.subjectName ? `${plan.subjectName}${plan.topicName ? ` · ${plan.topicName}` : ''}` : 'General study activity'}</small></span><span className="planner-activity-duration">{formatDuration(plan.durationMinutes)}</span><span className="planner-activity-status">{isTaskCompleted(plan) ? 'Completed' : isPast(plan) ? `${status} · past` : status}</span></button>;
 }
 
 function ActivityChip({ plan, onSelect, onDragStart }) {
-  return <button draggable={plan.status !== 'completed'} onDragStart={onDragStart} onClick={onSelect} className={`planner-activity-chip ${plan.status === 'completed' ? 'activity-completed' : isPast(plan) ? 'activity-overdue' : ''}`} style={{ '--subject-color': plan.subjectColor || '#4f8060' }} title={`${plan.title} · ${formatTime(plan.startTime)}–${formatTime(plan.endTime)}`}><strong>{formatTime(plan.startTime)} {plan.title}</strong>{plan.subjectName && <small>{plan.subjectName}</small>}</button>;
+  return <button draggable={isTaskOpen(plan)} onDragStart={onDragStart} onClick={onSelect} className={`planner-activity-chip ${isTaskCompleted(plan) ? 'activity-completed' : isPast(plan) ? 'activity-overdue' : ''}`} style={{ '--subject-color': plan.subjectColor || '#4f8060' }} title={`${plan.title} · ${taskStatus(plan)} · ${formatTime(plan.startTime)}–${formatTime(plan.endTime)}`}><strong>{formatTime(plan.startTime)} {plan.title}</strong>{plan.subjectName && <small>{plan.subjectName}</small>}</button>;
 }
 
 function DaySummary({ plans, date, availability, dailyTarget }) {
@@ -337,12 +339,13 @@ function ActivityEditor({ editor, subjects, subjectDetails, saving, onClose, onS
 }
 
 function ActivityDetails({ plan, busy, onClose, onEdit, onDelete, onStatus }) {
+  const status = taskStatus(plan);
   return <Dialog title="Study activity" onClose={onClose} className="planner-detail-dialog"><div className="planner-detail">
     <div className="planner-detail-title"><span style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><div><div className={`planner-priority priority-${String(plan.priority || 'Medium').toLowerCase()}`}>{plan.priority || 'Medium'} priority</div><h2>{plan.title}</h2><p>{plan.subjectName ? `${plan.subjectName}${plan.chapterName ? ` · ${plan.chapterName}` : ''}${plan.topicName ? ` · ${plan.topicName}` : ''}` : 'General study activity'}</p></div></div>
-    <dl><div><dt>Scheduled</dt><dd>{formatDate(plan.scheduledDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</dd></div><div><dt>Time</dt><dd>{formatTime(plan.startTime)} – {formatTime(plan.endTime)} ({formatDuration(plan.durationMinutes)})</dd></div><div><dt>Status</dt><dd><span className={`planner-status-pill ${plan.status === 'completed' ? 'status-completed' : ''}`}>{plan.status === 'completed' ? 'Completed' : isPast(plan) ? 'Pending · past due' : 'Pending'}</span></dd></div>{plan.deadline && <div><dt>Deadline</dt><dd>{formatDate(plan.deadline, { month: 'long', day: 'numeric', year: 'numeric' })}</dd></div>}{plan.timeZone && <div><dt>Time zone</dt><dd>{plan.timeZone}</dd></div>}</dl>
+    <dl><div><dt>Scheduled</dt><dd>{formatDate(plan.scheduledDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</dd></div><div><dt>Time</dt><dd>{formatTime(plan.startTime)} – {formatTime(plan.endTime)} ({formatDuration(plan.durationMinutes)})</dd></div><div><dt>Status</dt><dd><span className={`planner-status-pill ${isTaskCompleted(plan) ? 'status-completed' : ''}`}>{isPast(plan) ? `${status} · past due` : status}</span></dd></div>{plan.deadline && <div><dt>Deadline</dt><dd>{formatDate(plan.deadline, { month: 'long', day: 'numeric', year: 'numeric' })}</dd></div>}{plan.timeZone && <div><dt>Time zone</dt><dd>{plan.timeZone}</dd></div>}</dl>
     {plan.description && <section><h3>Description</h3><p>{plan.description}</p></section>}{plan.notes && <section><h3>Notes</h3><p>{plan.notes}</p></section>}{plan.recurrence && <p className="planner-recurring-note"><Repeat2 size={15} /> Recurs {plan.recurrence.frequency === 'daily' ? 'daily' : 'weekly'} through {formatDate(plan.recurrence.until, { month: 'long', day: 'numeric', year: 'numeric' })}. This occurrence can be edited independently.</p>}
     {plan.subjectId && <a className="planner-related-link" href={`#/subjects?subject=${encodeURIComponent(plan.subjectId)}${plan.chapterId ? `&chapter=${encodeURIComponent(plan.chapterId)}` : ''}${plan.topicId ? `&topic=${encodeURIComponent(plan.topicId)}` : ''}`}><BookOpen size={15} /> Open related topic</a>}
-    <div className="planner-detail-actions"><button onClick={onDelete} disabled={busy} className="planner-delete-button"><Trash2 size={15} /> Delete</button><button onClick={onEdit} disabled={busy}><Pencil size={15} /> Edit</button><button className="planner-primary" onClick={onStatus} disabled={busy}>{plan.status === 'completed' ? 'Move to pending' : 'Mark complete'}</button></div>
+    <div className="planner-detail-actions"><button onClick={onDelete} disabled={busy} className="planner-delete-button"><Trash2 size={15} /> Delete</button><button onClick={onEdit} disabled={busy}><Pencil size={15} /> Edit</button><button className="planner-primary" onClick={onStatus} disabled={busy}>{isTaskCompleted(plan) ? 'Move to pending' : 'Mark complete'}</button></div>
   </div></Dialog>;
 }
 
@@ -467,5 +470,5 @@ function timeMinutes(value = '00:00') { const [hours, minutes] = value.split(':'
 function formatDuration(minutes = 0) { const value = Number(minutes || 0); const hours = Math.floor(value / 60); const remainder = value % 60; return hours ? `${hours}h${remainder ? ` ${remainder}m` : ''}` : `${remainder} min`; }
 function formatTime(value = '00:00') { const [hours, minutes] = value.split(':').map(Number); return new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(new Date(2020, 0, 1, hours, minutes)); }
 function formatDate(value, options = { month: 'short', day: 'numeric' }) { return new Intl.DateTimeFormat('en', options).format(parseDate(value)); }
-function isPast(plan) { return plan.status !== 'completed' && `${plan.scheduledDate}T${plan.endTime}` < `${localDateKey(new Date())}T${new Date().toTimeString().slice(0, 5)}`; }
+function isPast(plan) { return isTaskOpen(plan) && `${plan.scheduledDate}T${plan.endTime}` < `${localDateKey(new Date())}T${new Date().toTimeString().slice(0, 5)}`; }
 function subjectErrorMessage(subjects, subjectId) { return subjectId && !subjects.some((subject) => subject.id === subjectId) ? 'This subject is no longer active. Choose another subject or make this a general activity.' : ''; }
