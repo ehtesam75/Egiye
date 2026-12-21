@@ -19,7 +19,17 @@ The browser app uses Firebase's public Web configuration. Never put service-acco
 
 ### Firestore security
 
-Publish the rules in [`firestore.rules`](firestore.rules) in **Firestore → Rules** before using onboarding. They let a signed-in user read and write only their own `users/{uid}` document. The app saves profile information and onboarding progress in that document.
+Publish the full rules in [`firestore.rules`](firestore.rules) in **Firestore → Rules** before using onboarding or subjects. Signed-in users can access only their own `users/{uid}` document and the subject hierarchy nested beneath it. The app saves profile information and onboarding progress in the user document.
+
+Subject records use this structure:
+
+```text
+users/{uid}/subjects/{subjectId}
+  chapters/{chapterId}
+    topics/{topicId}
+```
+
+The rules check the signed-in UID at each level. Chapter access also requires the parent subject to exist; topic access requires its subject and chapter to exist. After editing rules, paste the full contents of `firestore.rules` into **Firestore → Rules** and publish them. Existing profile/onboarding access remains covered by the `users/{uid}` rule.
 
 Email verification and password reset use Firebase's hosted action page and return to Egiye. The project domain must be authorised in Firebase.
 
@@ -44,7 +54,13 @@ Open the local URL printed by Vite (usually `http://localhost:5173`).
 
 ## Dashboard data
 
-The dashboard uses the signed-in user's Firebase profile and the onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, daily target, onboarding focus areas, and saved goals. Study time, activity counts, subject records, and weekly trends show clear empty or unavailable states until those records are implemented; the dashboard does not fill them with sample performance data. Dashboard actions open their corresponding workspace placeholders.
+The dashboard uses the signed-in user's Firebase profile and onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, daily target, onboarding focus areas, and saved goals. Study time, activity counts, and weekly trends remain unavailable until those features are implemented. The subjects panel subscribes to the user's active Firestore subjects and shows topic completion, chapter/topic counts, and subjects needing attention; it does not fill these with sample performance data.
+
+## Subjects, chapters, and topics
+
+The **My Subjects** page supports subject creation, editing, searching, archiving/restoring, and confirmed deletion. Each subject can contain ordered chapters and topics. Topics store difficulty, priority, estimated duration, optional target date, and one of five learning statuses. Completed, Needs Revision, and Mastered all count toward syllabus completion; revision topics also have a separate count for attention indicators. Archived subjects are excluded from active syllabus totals. Changes are saved to Firestore, not browser storage.
+
+Deleting a subject or chapter removes its nested records in batches before removing the parent. The owner-only rules above must be published before this page can read or write data.
 
 ## Production build
 
@@ -62,5 +78,5 @@ The app uses hash-based client-side routes, so static hosting does not need serv
 - `#/` — landing page
 - `#/login`, `#/register`, `#/forgot-password`, `#/verify-email` — account access
 - `#/onboarding` — first-time setup or resume
-- `#/dashboard` — sample dashboard
+- `#/dashboard` — personalised dashboard
 - `#/planner`, `#/subjects`, `#/tasks`, `#/study-mode`, `#/analytics`, `#/revision`, `#/examinations`, `#/goals`, `#/resources`, `#/settings` — workspace sections

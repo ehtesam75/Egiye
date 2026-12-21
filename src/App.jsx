@@ -12,6 +12,8 @@ import {
   RefreshCw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
 import { auth, firebaseConfigured, googleProvider } from './firebase.js';
+import SubjectsPage from './SubjectsPage.jsx';
+import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
 
 const sections = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -49,6 +51,7 @@ function Logo({ light = false }) {
 
 function App() {
   const [route, setRoute] = useState(readRoute);
+  const [locationHash, setLocationHash] = useState(window.location.hash);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [user, setUser] = useState(null);
@@ -64,6 +67,7 @@ function App() {
     const change = () => {
       const nextRoute = readRoute();
       setRoute(nextRoute);
+      setLocationHash(window.location.hash);
       setMobileOpen(false);
       setNoticeOpen(false);
       if (nextRoute !== 'verify-email') {
@@ -288,7 +292,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
@@ -461,6 +465,30 @@ function DashboardShowcase() {
 }
 
 function Dashboard({ user, profile }) {
+  const [subjects, setSubjects] = useState([]);
+  const [subjectsReady, setSubjectsReady] = useState(false);
+  const [subjectsError, setSubjectsError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    import('./subjectStore.js').then(({ subscribeSubjects }) => {
+      if (!active) return;
+      unsubscribe = subscribeSubjects(user.uid, (items) => {
+        if (!active) return;
+        setSubjects(items);
+        setSubjectsReady(true);
+        setSubjectsError('');
+      }, (error) => {
+        if (!active) return;
+        setSubjectsError(error?.code === 'permission-denied' ? 'Publish the subject Firestore rules to load your subjects.' : 'Subject information is temporarily unavailable.');
+        setSubjectsReady(true);
+      });
+    }).catch(() => { if (active) { setSubjectsError('Subject information is temporarily unavailable.'); setSubjectsReady(true); } });
+    return () => { active = false; unsubscribe(); };
+  }, [user.uid]);
+  const activeSubjects = subjects.filter((subject) => subject.status !== 'archived');
+  const subjectTotals = syllabusProgress(subjects);
+  const attentionSubjects = subjectsNeedingAttention(subjects);
   const education = profile?.education || {};
   const preferences = profile?.preferences || {};
   const savedProfile = profile?.profile || {};
@@ -511,8 +539,13 @@ function Dashboard({ user, profile }) {
     </div>
 
     <div className="dash-columns lower-columns dashboard-lower-grid">
-      <section className="panel dashboard-subjects-panel"><div className="panel-heading"><div><h2>My subjects</h2><p>Subjects in your learning space</p></div><a className="panel-link" href="#/subjects">Open My Subjects <ArrowRight size={14} /></a></div>
-        <DashboardEmptyState icon={BookOpen} title="No subject records yet" description="Your subjects will appear here once subject management is available." href="#/subjects" actionLabel="Visit My Subjects" compact />
+      <section className="panel dashboard-subjects-panel"><div className="panel-heading"><div><h2>My subjects</h2><p>{subjectsReady ? `${activeSubjects.length} active · ${subjectTotals.chapters} chapters · ${subjectTotals.topics} topics` : 'Loading your subject summary'}</p></div><a className="panel-link" href="#/subjects">Open My Subjects <ArrowRight size={14} /></a></div>
+        {!subjectsReady ? <DashboardEmptyState icon={BookOpen} title="Loading your subjects" description="Your saved syllabus is being loaded from your account." compact /> : activeSubjects.length ? <div className="dashboard-subject-list">{activeSubjects.slice(0, 5).map((subject) => {
+          const topicTotal = Number(subject.topicCount || 0);
+          const complete = Number(subject.completedTopicCount || 0);
+          const subjectProgress = topicTotal ? Math.round(complete / topicTotal * 100) : null;
+          return <a className="dashboard-subject-row" href={`#/subjects?subject=${encodeURIComponent(subject.id)}`} key={subject.id}><span className="dashboard-subject-dot" style={{ '--subject-color': subject.color || '#4f8060' }} /><span className="dashboard-subject-name"><strong>{subject.name}</strong><small>{Number(subject.revisionTopicCount || 0) ? `${subject.revisionTopicCount} topic${subject.revisionTopicCount === 1 ? '' : 's'} need revision` : `${complete} of ${topicTotal} topics complete`}</small></span><span className="dashboard-subject-progress"><i><em style={{ width: `${subjectProgress || 0}%` }} /></i><strong>{subjectProgress == null ? '—' : `${subjectProgress}%`}</strong></span></a>;
+        })}<div className="dashboard-subject-overview"><span>Completed topics</span><strong>{subjectTotals.completed} of {subjectTotals.topics}</strong></div><div className="dashboard-subject-overview dashboard-subject-overview-last"><span>Overall syllabus progress</span><strong>{subjectTotals.percentage == null ? 'Not started' : `${subjectTotals.percentage}%`}</strong></div>{attentionSubjects.length > 0 && <p className="dashboard-subject-attention"><CircleHelp size={14} /> {attentionSubjects.length} subject{attentionSubjects.length === 1 ? '' : 's'} may need attention</p>}</div> : <DashboardEmptyState icon={BookOpen} title={subjectsError ? 'Subjects are unavailable' : 'No subjects added yet'} description={subjectsError || 'Add your first subject, then organise its chapters and topics.'} href="#/subjects" actionLabel="Manage subjects" compact />}
         {focusAreas.length > 0 && <div className="dashboard-focus-areas"><span>Focus areas from onboarding</span><div>{focusAreas.map((area) => <span key={area}>{area}</span>)}</div></div>}
       </section>
       <section className="panel dashboard-activities-panel"><div className="panel-heading"><div><h2>Upcoming activities</h2><p>Study plans and deadlines</p></div><a className="panel-link" href="#/planner">Open Planner <ArrowRight size={14} /></a></div>
@@ -530,12 +563,12 @@ function Dashboard({ user, profile }) {
     </div>
 
     <section className="panel dashboard-quick-actions"><div className="panel-heading"><div><h2>Quick actions</h2><p>Open a study area and see what’s available</p></div></div><div className="dashboard-actions-grid">
-      <DashboardAction icon={BookOpen} title="Add subject" description="Subject tools coming soon" href="#/subjects" />
+      <DashboardAction icon={BookOpen} title="Manage subjects" description="Subjects, chapters and topics" href="#/subjects" />
       <DashboardAction icon={Check} title="Create study task" description="Task tracking coming soon" href="#/tasks" />
       <DashboardAction icon={CalendarDays} title="Open Study Planner" description="Planning tools coming soon" href="#/planner" />
       <DashboardAction icon={Clock3} title="Start study session" description="Timer coming soon · Study Mode" href="#/study-mode" />
       <DashboardAction icon={TrendingUp} title="View Analytics" description="Progress metrics coming soon" href="#/analytics" />
-    </div><p className="dashboard-actions-note">These study tools are placeholders for now. Each link opens its matching Egiye section.</p></section>
+    </div><p className="dashboard-actions-note">Subject management is ready. Study planning, tasks, timers and analytics will be added in later phases.</p></section>
     <footer className="dash-footer"><span>Keep showing up for yourself.</span><span>Egiye · Plan Better. Learn Better. Move Forward.</span></footer>
   </div>;
 }
