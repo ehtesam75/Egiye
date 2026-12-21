@@ -5,10 +5,10 @@ import {
   setPersistence, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
 } from 'firebase/auth';
 import {
-  ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen,
+  ArrowDownRight, ArrowLeft, ArrowRight, Bell, BookOpen,
   BookMarked, CalendarDays, Check, ChevronDown, CircleHelp, Clock3,
   Command, Compass, Eye, EyeOff, GraduationCap, LayoutDashboard, LoaderCircle,
-  LockKeyhole, LogOut, Mail, MailCheck, Menu, MoreHorizontal, Plus,
+  LockKeyhole, LogOut, Mail, MailCheck, Menu, Plus,
   RefreshCw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
 import { auth, firebaseConfigured, googleProvider } from './firebase.js';
@@ -288,7 +288,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
@@ -460,42 +460,96 @@ function DashboardShowcase() {
     </div></div>;
 }
 
-function Dashboard({ user }) {
-  const bars = [38,52,43,68,48,74,54,83,62,72,47,88,57,75,49,91,61,81,53,72,45,64,42,78,55,93,61,75];
-  const firstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'there';
-  const today = new Date();
-  const todayLabel = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(today);
-  const todayLongLabel = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(today);
-  const weekLabel = (daysAgo) => {
-    const date = new Date(today);
-    date.setDate(date.getDate() - daysAgo);
-    return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(date);
+function Dashboard({ user, profile }) {
+  const education = profile?.education || {};
+  const preferences = profile?.preferences || {};
+  const savedProfile = profile?.profile || {};
+  const firstName = (user?.displayName || savedProfile.fullName || user?.email?.split('@')[0] || 'there').trim().split(/\s+/)[0];
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const todayLabel = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(now);
+  const learningTypes = {
+    School: 'School learning',
+    College: 'College learning',
+    Undergraduate: 'Undergraduate learning',
+    Postgraduate: 'Postgraduate learning',
+    'Professional learning': 'Professional development',
+    'Self-learning': 'Independent learning',
   };
-  return <div className="dashboard"><div className="dash-heading"><div><div className="eyebrow dash-eyebrow">{todayLongLabel.toUpperCase()}</div><h1>Good morning, {firstName} <span className="wave">✳</span></h1><p>A fresh week, a fresh chance to move forward.</p></div><a className="primary-button dash-action" href="#/planner"><Plus size={17} /> Plan a study session</a></div>
-    <div className="sample-banner"><span><Sparkles size={15} /></span><p><strong>Sample dashboard data</strong> — your account is signed in, but these figures and activities are illustrative and are not saved.</p><button aria-label="Dismiss sample data note" onClick={(e) => e.currentTarget.parentElement.remove()}><X size={16} /></button></div>
-    <section className="stats-grid" aria-label="Study overview"><StatCard title="Study time" value="2h 40m" note="Today so far" icon={Clock3} tone="green" trend="+25 min" /><StatCard title="Tasks completed" value="3 of 5" note="2 still to go" icon={Check} tone="gold" trend="This week" /><StatCard title="Current streak" value="4 days" note="Keep your rhythm" icon={TrendingUp} tone="blue" trend="Your best: 8" /><StatCard title="Weekly goal" value="68%" note="4h 05m of 6h" icon={Target} tone="rose" trend="1h 55m left" /></section>
-    <div className="dash-columns"><section className="panel weekly-panel"><div className="panel-heading"><div><h2>Your study rhythm</h2><p>A little consistency goes a long way.</p></div><span className="period-select">This week</span></div><div className="chart-summary"><strong>8h 20m</strong><span><span className="trend-pill"><ArrowUpRight size={13} /> 12%</span> from last week</span></div><div className="bar-chart" aria-label="Sample study hours over the past four weeks"><div className="chart-ylabels"><span>4h</span><span>3h</span><span>2h</span><span>1h</span><span>0</span></div><div className="chart-area"><div className="chart-grid"><i /><i /><i /><i /><i /></div><div className="chart-bars">{bars.map((height,index)=><span key={index} className={`${index > 20 ? 'bar-current' : ''} ${index === 25 ? 'bar-highlight' : ''}`} style={{height:`${height}%`}} />)}</div><div className="chart-days"><span>{weekLabel(21)}</span><span>{weekLabel(14)}</span><span>{weekLabel(7)}</span><span>{weekLabel(0)}</span></div></div></div></section>
-      <section className="panel today-panel"><div className="panel-heading"><div><h2>Today’s plan</h2><p>{todayLabel}</p></div><a className="panel-link" href="#/planner">Full plan <ArrowRight size={14} /></a></div><div className="timeline"><Timeline time="09:00" title="Biology: Cell structure" subtitle="Review notes · 45 min" color="green" done /><Timeline time="10:30" title="Mathematics: Functions" subtitle="Practice problems · 30 min" color="gold" /><Timeline time="13:00" title="English: Reading" subtitle="Chapter 4 · 40 min" color="blue" /></div><a className="add-activity" href="#/planner"><Plus size={15} /> Add an activity</a></section></div>
-    <div className="dash-columns lower-columns"><section className="panel subjects-panel"><div className="panel-heading"><div><h2>Subject progress</h2><p>Sample progress for this week</p></div><a className="panel-link" href="#/subjects">All subjects <ArrowRight size={14} /></a></div><Subject name="Biology" meta="3 study sessions" percent="78%" width="78%" tone="green" initials="BI" /><Subject name="Mathematics" meta="2 study sessions" percent="56%" width="56%" tone="gold" initials="MA" /><Subject name="English" meta="1 study session" percent="34%" width="34%" tone="blue" initials="EN" /></section>
-      <section className="panel tasks-panel"><div className="panel-heading"><div><h2>On your list</h2><p>A few things to keep in mind</p></div><a className="panel-link" href="#/tasks">See all <ArrowRight size={14} /></a></div><TaskItem title="Finish biology mind map" subtitle="Biology · Today" checked /><TaskItem title="Review function exercises" subtitle="Mathematics · Today" /><TaskItem title="Read chapter four" subtitle="English · Tomorrow" /><div className="task-footer"><span>Sample tasks · 2 remaining</span><ArrowDownRight size={15} /></div></section></div>
+  const learningContext = [learningTypes[education.level] || 'Your personal study space', education.institution, education.fieldOfStudy].filter(Boolean).join(' · ');
+  const targetHours = Number(preferences.dailyTargetHours);
+  const targetLabel = preferences.dailyTargetHours
+    ? `${preferences.dailyTargetHours} ${targetHours === 1 ? 'hour' : 'hours'}`
+    : 'Not set';
+  const focusAreas = [...new Set((preferences.focusAreas || '').split(',').map((area) => area.trim()).filter(Boolean))];
+  const selectedGoals = Array.isArray(profile?.goals?.selected) ? profile.goals.selected : [];
+  const goals = [
+    ...selectedGoals.map((title) => ({ title, type: 'Study goal' })),
+    ...(profile?.goals?.personal?.trim() ? [{ title: profile.goals.personal.trim(), type: 'Personal goal' }] : []),
+  ];
+
+  return <div className="dashboard">
+    <div className="dash-heading dashboard-welcome"><div><div className="eyebrow dash-eyebrow">{todayLabel.toUpperCase()}</div><h1>{greeting}, {firstName} <span className="wave">✳</span></h1><p>{learningContext}</p><p className="dashboard-motivation">Take one clear next step, then build from there.</p></div><div className="dashboard-welcome-actions"><a className="primary-button" href="#/study-mode"><Clock3 size={16} /> Open Study Mode</a><a className="dashboard-secondary-link" href="#/planner">Open Study Planner <ArrowRight size={15} /></a></div></div>
+
+    <section className="stats-grid dashboard-metrics" aria-label="Today at a glance">
+      <DashboardMetric title="Daily study target" value={targetLabel} note={preferences.dailyTargetHours ? 'From your study preferences' : 'Set during onboarding or in Settings'} icon={Target} tone="green" />
+      <DashboardMetric title="Actual study time" value="Not tracked" note="No study sessions have been recorded" icon={Clock3} tone="blue" />
+      <DashboardMetric title="Completed activities" value="Not tracked" note="Activity tracking is not available yet" icon={Check} tone="gold" />
+      <DashboardMetric title="Pending activities" value="Not tracked" note="Activity tracking is not available yet" icon={CalendarDays} tone="rose" />
+    </section>
+
+    <div className="dash-columns dashboard-overview-grid">
+      <section className="panel dashboard-today-panel"><div className="panel-heading"><div><h2>Today’s overview</h2><p>Personal study information currently available</p></div><span className="dashboard-date-pill">{new Intl.DateTimeFormat('en', { weekday: 'short' }).format(now)}</span></div>
+        <div className="dashboard-overview-list"><div><span>Planned activities</span><strong>No records yet</strong></div><div><span>Daily target</span><strong>{targetLabel}</strong></div><div><span>Actual study time</span><strong>Not recorded</strong></div><div><span>Remaining study time</span><strong>Unavailable until sessions are tracked</strong></div></div>
+        <p className="dashboard-data-note">Egiye will show activity totals here when study planning and session tracking are available.</p>
+      </section>
+      <section className="panel dashboard-progress-panel"><div className="panel-heading"><div><h2>Study progress</h2><p>Progress based on your recorded learning activity</p></div><TrendingUp size={18} className="dashboard-heading-icon" /></div>
+        <DashboardEmptyState icon={Target} title="Progress isn’t measurable yet" description="Your daily target is saved, but Egiye has no study sessions or completed activities to compare against it yet." />
+        <div className="dashboard-unavailable-row"><span>Daily target achievement</span><strong>Not measured</strong></div>
+      </section>
+    </div>
+
+    <div className="dash-columns lower-columns dashboard-lower-grid">
+      <section className="panel dashboard-subjects-panel"><div className="panel-heading"><div><h2>My subjects</h2><p>Subjects in your learning space</p></div><a className="panel-link" href="#/subjects">Open My Subjects <ArrowRight size={14} /></a></div>
+        <DashboardEmptyState icon={BookOpen} title="No subject records yet" description="Your subjects will appear here once subject management is available." href="#/subjects" actionLabel="Visit My Subjects" compact />
+        {focusAreas.length > 0 && <div className="dashboard-focus-areas"><span>Focus areas from onboarding</span><div>{focusAreas.map((area) => <span key={area}>{area}</span>)}</div></div>}
+      </section>
+      <section className="panel dashboard-activities-panel"><div className="panel-heading"><div><h2>Upcoming activities</h2><p>Study plans and deadlines</p></div><a className="panel-link" href="#/planner">Open Planner <ArrowRight size={14} /></a></div>
+        <DashboardEmptyState icon={CalendarDays} title="Nothing scheduled yet" description="Your upcoming study activities and deadlines will show here after a plan has been created." href="#/planner" actionLabel="Open Study Planner" compact />
+      </section>
+    </div>
+
+    <div className="dash-columns dashboard-bottom-grid">
+      <section className="panel dashboard-week-panel"><div className="panel-heading"><div><h2>Weekly study overview</h2><p>Study time and consistency across the week</p></div><TrendingUp size={18} className="dashboard-heading-icon" /></div>
+        <DashboardEmptyState icon={Clock3} title="Weekly trends aren’t available yet" description="This view will fill in after Egiye can record study sessions and completed activities." />
+      </section>
+      <section className="panel dashboard-goals-panel"><div className="panel-heading"><div><h2>Your learning goals</h2><p>Goals saved during onboarding</p></div><a className="panel-link" href="#/settings">Update preferences <ArrowRight size={14} /></a></div>
+        {goals.length ? <div className="dashboard-goals-list">{goals.map((goal, index) => <article className="dashboard-goal" key={`${goal.type}-${index}`}><div className="dashboard-goal-title"><span className="dashboard-goal-mark"><Target size={15} /></span><div><span>{goal.type}</span><strong>{goal.title}</strong></div></div><div className="dashboard-goal-progress"><span>{profile?.goals?.targetDate ? `Target ${profile.goals.targetDate}` : 'No target date set'}</span><strong>Progress tracking isn’t available yet</strong></div></article>)}</div> : <DashboardEmptyState icon={Target} title="Your goals will appear here" description="Choose learning goals during onboarding, or update them later from Settings." href="#/settings" actionLabel="Review your goals" compact />}
+      </section>
+    </div>
+
+    <section className="panel dashboard-quick-actions"><div className="panel-heading"><div><h2>Quick actions</h2><p>Open a study area and see what’s available</p></div></div><div className="dashboard-actions-grid">
+      <DashboardAction icon={BookOpen} title="Add subject" description="Subject tools coming soon" href="#/subjects" />
+      <DashboardAction icon={Check} title="Create study task" description="Task tracking coming soon" href="#/tasks" />
+      <DashboardAction icon={CalendarDays} title="Open Study Planner" description="Planning tools coming soon" href="#/planner" />
+      <DashboardAction icon={Clock3} title="Start study session" description="Timer coming soon · Study Mode" href="#/study-mode" />
+      <DashboardAction icon={TrendingUp} title="View Analytics" description="Progress metrics coming soon" href="#/analytics" />
+    </div><p className="dashboard-actions-note">These study tools are placeholders for now. Each link opens its matching Egiye section.</p></section>
     <footer className="dash-footer"><span>Keep showing up for yourself.</span><span>Egiye · Plan Better. Learn Better. Move Forward.</span></footer>
   </div>;
 }
 
-function StatCard({ title, value, note, icon: Icon, tone, trend }) {
-  return <article className="stat-card"><div className="stat-top"><span>{title}</span><span className={`stat-icon ${tone}`}><Icon size={17} /></span></div><strong className="stat-value">{value}</strong><div className="stat-bottom"><span>{note}</span><span className="stat-trend">{trend}</span></div></article>;
+function DashboardMetric({ title, value, note, icon: Icon, tone }) {
+  return <article className="stat-card dashboard-metric"><div className="stat-top"><span>{title}</span><span className={`stat-icon ${tone}`}><Icon size={17} /></span></div><strong className="stat-value">{value}</strong><div className="stat-bottom"><span>{note}</span></div></article>;
 }
 
-function Timeline({ time, title, subtitle, color, done }) {
-  return <div className={`timeline-row ${done ? 'timeline-done' : ''}`}><span className="timeline-time">{time}</span><span className={`timeline-dot ${color}`}>{done && <Check size={10} />}</span><div className="timeline-info"><strong>{title}</strong><small>{subtitle}</small></div>{done && <span className="done-label">DONE</span>}</div>;
+function DashboardEmptyState({ icon: Icon, title, description, href, actionLabel, compact = false }) {
+  return <div className={`dashboard-empty ${compact ? 'dashboard-empty-compact' : ''}`}><span className="dashboard-empty-icon"><Icon size={18} /></span><div className="dashboard-empty-copy"><strong>{title}</strong><p>{description}</p></div>{href && <a href={href}>{actionLabel} <ArrowRight size={14} /></a>}</div>;
 }
 
-function Subject({ name, meta, percent, width, tone, initials }) {
-  return <div className="subject-row"><span className={`subject-avatar ${tone}`}>{initials}</span><div className="subject-main"><div className="subject-label"><strong>{name}</strong><span>{meta}</span></div><div className={`subject-track ${tone}`}><i style={{width}} /></div></div><strong className="subject-percent">{percent}</strong></div>;
-}
-
-function TaskItem({ title, subtitle, checked }) {
-  return <div className={`task-item ${checked ? 'task-checked' : ''}`}><span className={`task-check ${checked ? 'checked' : ''}`}>{checked && <Check size={13} />}</span><div><strong>{title}</strong><small>{subtitle}</small></div><MoreHorizontal className="task-more" size={17} aria-hidden="true" /> </div>;
+function DashboardAction({ icon: Icon, title, description, href }) {
+  return <a className="dashboard-action-card" href={href}><span><Icon size={18} /></span><div><strong>{title}</strong><small>{description}</small></div><ArrowRight size={15} /></a>;
 }
 
 function PlaceholderPage({ data, icon: Icon, action }) {

@@ -1,6 +1,6 @@
 # Egiye
 
-Egiye is a responsive study management app foundation with a public landing page, sample dashboard, Firebase account access, and a saved personal onboarding flow. Study planning, timers, analytics, and other workspace tools remain placeholders for later phases.
+Egiye is a responsive study management app with a public landing page, Firebase account access, saved onboarding, and a personalised dashboard. Study planning, timers, task tracking, and analytics remain placeholders for later phases.
 
 ## Firebase setup
 
@@ -40,7 +40,11 @@ Open the local URL printed by Vite (usually `http://localhost:5173`).
 - Onboarding collects education level, optional institution and study details, language, study preferences, availability, and goals.
 - Each step saves to the signed-in user's Firestore document. Returning users resume an incomplete flow; completed users go to the dashboard.
 - Settings provides a link to edit saved study preferences.
-- Google sign-in is available when enabled in Firebase. Dashboard statistics remain labelled sample information.
+- Google sign-in is available when enabled in Firebase.
+
+## Dashboard data
+
+The dashboard uses the signed-in user's Firebase profile and the onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, daily target, onboarding focus areas, and saved goals. Study time, activity counts, subject records, and weekly trends show clear empty or unavailable states until those records are implemented; the dashboard does not fill them with sample performance data. Dashboard actions open their corresponding workspace placeholders.
 
 ## Production build
 
