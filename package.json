@@ -9,9 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "firebase": "^13.5.1",
+    "lucide-react": "latest",
     "react": "latest",
-    "react-dom": "latest",
-    "lucide-react": "latest"
+    "react-dom": "latest"
   },
   "devDependencies": {
     "vite": "latest"
