@@ -22,6 +22,10 @@ service cloud.firestore {
           }
         }
       }
+
+      match /studyPlans/{planId} {
+        allow read, write: if isOwner(userId);
+      }
     }
   }
 }

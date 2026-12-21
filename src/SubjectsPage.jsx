@@ -14,10 +14,10 @@ const statusOptions = ['Not Started', 'In Progress', 'Completed', 'Needs Revisio
 const priorityOptions = ['Low', 'Medium', 'High'];
 const difficultyOptions = ['Easy', 'Medium', 'Hard'];
 
-export default function SubjectsPage({ user, subjectId }) {
+export default function SubjectsPage({ user, subjectId, chapterId, topicId }) {
   const openList = () => { window.location.hash = '#/subjects'; };
   return subjectId
-    ? <SubjectDetails user={user} subjectId={subjectId} onBack={openList} />
+    ? <SubjectDetails user={user} subjectId={subjectId} chapterId={chapterId} topicId={topicId} onBack={openList} />
     : <SubjectsIndex user={user} />;
 }
 
@@ -121,7 +121,7 @@ function SubjectCard({ subject, onRestore }) {
   </article>;
 }
 
-function SubjectDetails({ user, subjectId, onBack }) {
+function SubjectDetails({ user, subjectId, chapterId, topicId, onBack }) {
   const [subject, setSubject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -148,6 +148,17 @@ function SubjectDetails({ user, subjectId, onBack }) {
     });
     return () => { active = false; };
   }, [user.uid, subjectId, refreshKey]);
+
+  useEffect(() => {
+    if (!subject || !topicId) return undefined;
+    const timer = window.setTimeout(() => {
+      const target = [...document.querySelectorAll('[data-topic-id]')].find((item) => item.dataset.topicId === topicId);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target?.classList.add('subject-topic-highlight');
+      window.setTimeout(() => target?.classList.remove('subject-topic-highlight'), 1800);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [subject, topicId, chapterId]);
 
   const chapters = subject?.chapters || [];
   const topicCount = chapters.reduce((sum, chapter) => sum + chapter.topics.length, 0);
@@ -280,7 +291,7 @@ function ChapterCard({ chapter, index, total, collapsed, busy, onToggle, onEdit,
 }
 
 function TopicRow({ topic, busy, onEdit, onDelete, onStatusChange }) {
-  return <article className="subject-topic-row"><span className={`topic-status-dot topic-status-${statusClass(topic.status)}`} aria-hidden="true" /><div className="subject-topic-main"><strong>{topic.name}</strong>{topic.description && <p>{topic.description}</p>}<div className="subject-topic-tags"><span>{topic.difficulty || 'Medium'}</span><span>{topic.priority || 'Medium'} priority</span>{topic.estimatedMinutes && <span>{topic.estimatedMinutes} min</span>}{topic.targetCompletionDate && <span>Target {formatDate(topic.targetCompletionDate)}</span>}</div></div><label className="topic-status-select"><span className="sr-only">Status for {topic.name}</span><select value={statusOptions.includes(topic.status) ? topic.status : 'Not Started'} onChange={(event) => onStatusChange(event.target.value)} disabled={busy}>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><button className="topic-icon-action" aria-label={`Edit ${topic.name}`} onClick={onEdit} disabled={busy}><Pencil size={15} /></button><button className="topic-icon-action topic-delete" aria-label={`Delete ${topic.name}`} onClick={onDelete} disabled={busy}><Trash2 size={15} /></button></article>;
+  return <article className="subject-topic-row" data-topic-id={topic.id}><span className={`topic-status-dot topic-status-${statusClass(topic.status)}`} aria-hidden="true" /><div className="subject-topic-main"><strong>{topic.name}</strong>{topic.description && <p>{topic.description}</p>}<div className="subject-topic-tags"><span>{topic.difficulty || 'Medium'}</span><span>{topic.priority || 'Medium'} priority</span>{topic.estimatedMinutes && <span>{topic.estimatedMinutes} min</span>}{topic.targetCompletionDate && <span>Target {formatDate(topic.targetCompletionDate)}</span>}</div></div><label className="topic-status-select"><span className="sr-only">Status for {topic.name}</span><select value={statusOptions.includes(topic.status) ? topic.status : 'Not Started'} onChange={(event) => onStatusChange(event.target.value)} disabled={busy}>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><button className="topic-icon-action" aria-label={`Edit ${topic.name}`} onClick={onEdit} disabled={busy}><Pencil size={15} /></button><button className="topic-icon-action topic-delete" aria-label={`Delete ${topic.name}`} onClick={onDelete} disabled={busy}><Trash2 size={15} /></button></article>;
 }
 
 function SummaryCard({ label, value, icon: Icon }) {

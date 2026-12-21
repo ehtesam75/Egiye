@@ -12,6 +12,7 @@ import {
   RefreshCw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
 import { auth, firebaseConfigured, googleProvider } from './firebase.js';
+import PlannerPage from './PlannerPage.jsx';
 import SubjectsPage from './SubjectsPage.jsx';
 import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
 
@@ -30,7 +31,7 @@ const sections = [
 ];
 
 const descriptions = {
-  planner: ['Study Planner', 'A thoughtful plan makes room for focused learning. Your study calendar will live here.'],
+  planner: ['Study Planner', 'Plan study activities around your subjects, available time and deadlines.'],
   subjects: ['My Subjects', 'Keep your courses, study materials and progress together in one place.'],
   tasks: ['My Tasks', 'See what needs your attention and keep your next steps clear.'],
   'study-mode': ['Study Mode', 'Settle into a focused session and give one subject your full attention.'],
@@ -292,7 +293,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
@@ -300,6 +301,22 @@ function App() {
 function readRoute() {
   const value = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
   return value || 'home';
+}
+
+function localDateKey(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatStudyDuration(minutes) {
+  const hours = Math.floor(Number(minutes || 0) / 60);
+  const rest = Number(minutes || 0) % 60;
+  return hours ? `${hours}h${rest ? ` ${rest}m` : ''}` : `${rest} min`;
+}
+
+function formatClockTime(value = '00:00') {
+  const [hours, minutes] = value.split(':').map(Number);
+  return new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(new Date(2020, 0, 1, hours, minutes));
 }
 
 function getNextRoute() {
@@ -468,6 +485,9 @@ function Dashboard({ user, profile }) {
   const [subjects, setSubjects] = useState([]);
   const [subjectsReady, setSubjectsReady] = useState(false);
   const [subjectsError, setSubjectsError] = useState('');
+  const [studyPlans, setStudyPlans] = useState([]);
+  const [studyPlansReady, setStudyPlansReady] = useState(false);
+  const [studyPlansError, setStudyPlansError] = useState('');
   useEffect(() => {
     let active = true;
     let unsubscribe = () => {};
@@ -486,6 +506,24 @@ function Dashboard({ user, profile }) {
     }).catch(() => { if (active) { setSubjectsError('Subject information is temporarily unavailable.'); setSubjectsReady(true); } });
     return () => { active = false; unsubscribe(); };
   }, [user.uid]);
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    import('./studyPlanStore.js').then(({ subscribeStudyPlans }) => {
+      if (!active) return;
+      unsubscribe = subscribeStudyPlans(user.uid, (items) => {
+        if (!active) return;
+        setStudyPlans(items);
+        setStudyPlansReady(true);
+        setStudyPlansError('');
+      }, (error) => {
+        if (!active) return;
+        setStudyPlansError(error?.code === 'permission-denied' ? 'Publish the study plan Firestore rules to load your schedule.' : 'Study plans are temporarily unavailable.');
+        setStudyPlansReady(true);
+      });
+    }).catch(() => { if (active) { setStudyPlansError('Study plans are temporarily unavailable.'); setStudyPlansReady(true); } });
+    return () => { active = false; unsubscribe(); };
+  }, [user.uid]);
   const activeSubjects = subjects.filter((subject) => subject.status !== 'archived');
   const subjectTotals = syllabusProgress(subjects);
   const attentionSubjects = subjectsNeedingAttention(subjects);
@@ -494,6 +532,16 @@ function Dashboard({ user, profile }) {
   const savedProfile = profile?.profile || {};
   const firstName = (user?.displayName || savedProfile.fullName || user?.email?.split('@')[0] || 'there').trim().split(/\s+/)[0];
   const now = new Date();
+  const todayKey = localDateKey(now);
+  const todayPlans = studyPlans.filter((plan) => plan.scheduledDate === todayKey);
+  const plannedMinutes = todayPlans.reduce((sum, plan) => sum + Number(plan.durationMinutes || 0), 0);
+  const completedToday = todayPlans.filter((plan) => plan.status === 'completed').length;
+  const pendingToday = todayPlans.filter((plan) => plan.status !== 'completed').length;
+  const currentTime = now.toTimeString().slice(0, 5);
+  const upcomingPlans = studyPlans.filter((plan) => (plan.scheduledDate > todayKey || (plan.scheduledDate === todayKey && plan.endTime >= currentTime)) && plan.status !== 'completed')
+    .sort((a, b) => `${a.scheduledDate}T${a.startTime}`.localeCompare(`${b.scheduledDate}T${b.startTime}`)).slice(0, 4);
+  const upcomingDeadlines = studyPlans.filter((plan) => plan.deadline && plan.deadline >= todayKey && plan.status !== 'completed')
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const todayLabel = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(now);
@@ -522,18 +570,18 @@ function Dashboard({ user, profile }) {
 
     <section className="stats-grid dashboard-metrics" aria-label="Today at a glance">
       <DashboardMetric title="Daily study target" value={targetLabel} note={preferences.dailyTargetHours ? 'From your study preferences' : 'Set during onboarding or in Settings'} icon={Target} tone="green" />
-      <DashboardMetric title="Actual study time" value="Not tracked" note="No study sessions have been recorded" icon={Clock3} tone="blue" />
-      <DashboardMetric title="Completed activities" value="Not tracked" note="Activity tracking is not available yet" icon={Check} tone="gold" />
-      <DashboardMetric title="Pending activities" value="Not tracked" note="Activity tracking is not available yet" icon={CalendarDays} tone="rose" />
+      <DashboardMetric title="Planned study time" value={studyPlansReady ? studyPlansError ? 'Unavailable' : formatStudyDuration(plannedMinutes) : 'Loading…'} note={studyPlansReady ? studyPlansError || `${todayPlans.length} scheduled activities` : 'Loading your schedule'} icon={Clock3} tone="blue" />
+      <DashboardMetric title="Completed activities" value={studyPlansReady ? studyPlansError ? '—' : completedToday : 'Loading…'} note="Scheduled for today" icon={Check} tone="gold" />
+      <DashboardMetric title="Pending activities" value={studyPlansReady ? studyPlansError ? '—' : pendingToday : 'Loading…'} note="Still on today’s plan" icon={CalendarDays} tone="rose" />
     </section>
 
     <div className="dash-columns dashboard-overview-grid">
       <section className="panel dashboard-today-panel"><div className="panel-heading"><div><h2>Today’s overview</h2><p>Personal study information currently available</p></div><span className="dashboard-date-pill">{new Intl.DateTimeFormat('en', { weekday: 'short' }).format(now)}</span></div>
-        <div className="dashboard-overview-list"><div><span>Planned activities</span><strong>No records yet</strong></div><div><span>Daily target</span><strong>{targetLabel}</strong></div><div><span>Actual study time</span><strong>Not recorded</strong></div><div><span>Remaining study time</span><strong>Unavailable until sessions are tracked</strong></div></div>
-        <p className="dashboard-data-note">Egiye will show activity totals here when study planning and session tracking are available.</p>
+        <div className="dashboard-overview-list"><div><span>Planned activities</span><strong>{studyPlansReady ? studyPlansError ? 'Unavailable' : todayPlans.length : 'Loading…'}</strong></div><div><span>Planned study time</span><strong>{studyPlansReady ? studyPlansError ? 'Unavailable' : formatStudyDuration(plannedMinutes) : 'Loading…'}</strong></div><div><span>Daily target</span><strong>{targetLabel}</strong></div><div><span>Activity status</span><strong>{studyPlansReady ? studyPlansError ? 'Unavailable' : `${completedToday} completed · ${pendingToday} pending` : 'Loading…'}</strong></div></div>
+        <p className="dashboard-data-note">Planned time comes from saved calendar activities. Time spent is not recorded.</p>
       </section>
-      <section className="panel dashboard-progress-panel"><div className="panel-heading"><div><h2>Study progress</h2><p>Progress based on your recorded learning activity</p></div><TrendingUp size={18} className="dashboard-heading-icon" /></div>
-        <DashboardEmptyState icon={Target} title="Progress isn’t measurable yet" description="Your daily target is saved, but Egiye has no study sessions or completed activities to compare against it yet." />
+      <section className="panel dashboard-progress-panel"><div className="panel-heading"><div><h2>Study progress</h2><p>Study sessions and progress measures</p></div><TrendingUp size={18} className="dashboard-heading-icon" /></div>
+        <DashboardEmptyState icon={Target} title="Study analytics aren’t available yet" description="Your planner records scheduled activities and their status. Study time and progress analytics are not tracked in this phase." />
         <div className="dashboard-unavailable-row"><span>Daily target achievement</span><strong>Not measured</strong></div>
       </section>
     </div>
@@ -549,13 +597,13 @@ function Dashboard({ user, profile }) {
         {focusAreas.length > 0 && <div className="dashboard-focus-areas"><span>Focus areas from onboarding</span><div>{focusAreas.map((area) => <span key={area}>{area}</span>)}</div></div>}
       </section>
       <section className="panel dashboard-activities-panel"><div className="panel-heading"><div><h2>Upcoming activities</h2><p>Study plans and deadlines</p></div><a className="panel-link" href="#/planner">Open Planner <ArrowRight size={14} /></a></div>
-        <DashboardEmptyState icon={CalendarDays} title="Nothing scheduled yet" description="Your upcoming study activities and deadlines will show here after a plan has been created." href="#/planner" actionLabel="Open Study Planner" compact />
+        {!studyPlansReady ? <DashboardEmptyState icon={CalendarDays} title="Loading your schedule" description="Your saved study activities are being loaded." compact /> : studyPlansError ? <DashboardEmptyState icon={CalendarDays} title="Schedule unavailable" description={studyPlansError} href="#/planner" actionLabel="Open Planner" compact /> : upcomingPlans.length ? <div className="dashboard-planner-list">{upcomingPlans.slice(0, 3).map((plan) => <a href="#/planner" key={plan.id}><span className="dashboard-planner-dot" style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study'} · {new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(`${plan.scheduledDate}T12:00:00`))} · {formatClockTime(plan.startTime)}</small></span><ArrowRight size={14} /></a>)}{upcomingDeadlines.length > 0 && <p className="dashboard-planner-deadlines"><CalendarDays size={13} /> {upcomingDeadlines.length} upcoming deadline{upcomingDeadlines.length === 1 ? '' : 's'}</p>}</div> : <DashboardEmptyState icon={CalendarDays} title="Nothing scheduled yet" description="Your upcoming study activities and deadlines will show here after a plan has been created." href="#/planner" actionLabel="Open Study Planner" compact />}
       </section>
     </div>
 
     <div className="dash-columns dashboard-bottom-grid">
       <section className="panel dashboard-week-panel"><div className="panel-heading"><div><h2>Weekly study overview</h2><p>Study time and consistency across the week</p></div><TrendingUp size={18} className="dashboard-heading-icon" /></div>
-        <DashboardEmptyState icon={Clock3} title="Weekly trends aren’t available yet" description="This view will fill in after Egiye can record study sessions and completed activities." />
+        <DashboardEmptyState icon={Clock3} title="Weekly trends aren’t available yet" description="Planner activities have a scheduled status, but Egiye does not record session time or study trends yet." />
       </section>
       <section className="panel dashboard-goals-panel"><div className="panel-heading"><div><h2>Your learning goals</h2><p>Goals saved during onboarding</p></div><a className="panel-link" href="#/settings">Update preferences <ArrowRight size={14} /></a></div>
         {goals.length ? <div className="dashboard-goals-list">{goals.map((goal, index) => <article className="dashboard-goal" key={`${goal.type}-${index}`}><div className="dashboard-goal-title"><span className="dashboard-goal-mark"><Target size={15} /></span><div><span>{goal.type}</span><strong>{goal.title}</strong></div></div><div className="dashboard-goal-progress"><span>{profile?.goals?.targetDate ? `Target ${profile.goals.targetDate}` : 'No target date set'}</span><strong>Progress tracking isn’t available yet</strong></div></article>)}</div> : <DashboardEmptyState icon={Target} title="Your goals will appear here" description="Choose learning goals during onboarding, or update them later from Settings." href="#/settings" actionLabel="Review your goals" compact />}
@@ -565,10 +613,10 @@ function Dashboard({ user, profile }) {
     <section className="panel dashboard-quick-actions"><div className="panel-heading"><div><h2>Quick actions</h2><p>Open a study area and see what’s available</p></div></div><div className="dashboard-actions-grid">
       <DashboardAction icon={BookOpen} title="Manage subjects" description="Subjects, chapters and topics" href="#/subjects" />
       <DashboardAction icon={Check} title="Create study task" description="Task tracking coming soon" href="#/tasks" />
-      <DashboardAction icon={CalendarDays} title="Open Study Planner" description="Planning tools coming soon" href="#/planner" />
+      <DashboardAction icon={CalendarDays} title="Plan a study activity" description="Calendar, topics and deadlines" href="#/planner" />
       <DashboardAction icon={Clock3} title="Start study session" description="Timer coming soon · Study Mode" href="#/study-mode" />
       <DashboardAction icon={TrendingUp} title="View Analytics" description="Progress metrics coming soon" href="#/analytics" />
-    </div><p className="dashboard-actions-note">Subject management is ready. Study planning, tasks, timers and analytics will be added in later phases.</p></section>
+    </div><p className="dashboard-actions-note">Plan activities in your calendar and connect them to your existing subject topics.</p></section>
     <footer className="dash-footer"><span>Keep showing up for yourself.</span><span>Egiye · Plan Better. Learn Better. Move Forward.</span></footer>
   </div>;
 }
