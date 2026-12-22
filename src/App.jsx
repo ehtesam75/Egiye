@@ -7,7 +7,7 @@ import {
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, Bell, BookOpen,
   BookMarked, CalendarDays, Check, ChevronDown, CircleHelp, Clock3,
-  Command, Compass, Eye, EyeOff, Flame, GraduationCap, LayoutDashboard, LoaderCircle,
+  Command, Compass, Eye, EyeOff, Flame, GraduationCap, Layers3, LayoutDashboard, LoaderCircle,
   LockKeyhole, LogOut, Mail, MailCheck, Menu, Plus,
   RefreshCw, RotateCcw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
@@ -17,17 +17,24 @@ import SubjectsPage from './SubjectsPage.jsx';
 import TasksPage from './TasksPage.jsx';
 import StudyModePage from './StudyModePage.jsx';
 import './goalsHabits.css';
+import './revision.css';
 import { dateKey, goalProgress, habitDueToday, habitStreak } from './goalHabitLogic.js';
 import { recordHabitOccurrence, subscribeGoals, subscribeHabitRecords, subscribeHabits } from './goalsHabitsStore.js';
+import { subscribeFlashcardDecks, subscribeFlashcards, subscribeRevisionRecords } from './revisionStore.js';
 import { sessionDurationsByDate, sessionTimerValue } from './sessionClock.js';
 import { isTaskCompleted, isTaskOpen, isTaskOverdue, taskStatus } from './taskProgress.js';
 import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyGoalsHabitsPage = lazy(() => import('./GoalsHabitsPage.jsx'));
+const LazyRevisionPage = lazy(() => import('./RevisionPage.jsx'));
 
 function GoalsHabitsPage(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading goals and habits…</div>}><LazyGoalsHabitsPage {...props} /></Suspense>;
+}
+
+function RevisionPageRoute(props) {
+  return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading revision workspace…</div>}><LazyRevisionPage {...props} /></Suspense>;
 }
 
 const sections = [
@@ -334,7 +341,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' || route === 'habits' ? <GoalsHabitsPage user={user} initialTab={route === 'habits' ? 'habits' : 'goals'} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' || route === 'habits' ? <GoalsHabitsPage user={user} initialTab={route === 'habits' ? 'habits' : 'goals'} /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
@@ -716,6 +723,8 @@ function Dashboard({ user, profile }) {
       <DashboardGoalsHabits user={user} sessions={studySessions} tasks={studyPlans} subjects={subjects} />
     </div>
 
+    <DashboardRevisionSummary user={user} />
+
     <section className="panel dashboard-quick-actions"><div className="panel-heading"><div><h2>Quick actions</h2><p>Open a study area and see what’s available</p></div></div><div className="dashboard-actions-grid">
       <DashboardAction icon={BookOpen} title="Manage subjects" description="Subjects, chapters and topics" href="#/subjects" />
       <DashboardAction icon={Check} title="Create study task" description="Track progress and completion" href="#/tasks" />
@@ -728,10 +737,40 @@ function Dashboard({ user, profile }) {
   </div>;
 }
 
+function DashboardRevisionSummary({ user }) {
+  const [records, setRecords] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [decks, setDecks] = useState([]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let loaded = 0;
+    const markReady = () => { loaded += 1; if (active && loaded === 3) setReady(true); };
+    const stops = [
+      subscribeRevisionRecords(user.uid, (items) => { if (active) recordsSetter(items); markReady(); }, markReady),
+      subscribeFlashcards(user.uid, (items) => { if (active) cardsSetter(items); markReady(); }, markReady),
+      subscribeFlashcardDecks(user.uid, (items) => { if (active) setDecks(items); markReady(); }, markReady),
+    ];
+    function recordsSetter(items) { setRecords(items); }
+    function cardsSetter(items) { setCards(items); }
+    return () => { active = false; stops.forEach((stop) => stop()); };
+  }, [user.uid]);
+  const today = dateKey();
+  const scheduled = records.filter((item) => item.kind === 'topic' && item.status === 'scheduled');
+  const due = scheduled.filter((item) => item.scheduledDate === today);
+  const overdue = scheduled.filter((item) => item.scheduledDate < today);
+  const upcoming = scheduled.filter((item) => item.scheduledDate > today);
+  const activeDeckIds = new Set(decks.filter((deck) => deck.status !== 'archived').map((deck) => deck.id));
+  const cardsDue = cards.filter((card) => card.status !== 'archived' && activeDeckIds.has(card.deckId) && (!card.dueDate || card.dueDate <= today));
+  const nextTopic = [...due, ...overdue].sort((a, b) => String(a.scheduledDate).localeCompare(String(b.scheduledDate)))[0];
+  return <section className="panel dashboard-revision-summary"><div className="panel-heading"><div><h2>Revision check-in</h2><p>Scheduled topics and flashcards ready to practise</p></div><a className="panel-link" href="#/revision">Open Revision <ArrowRight size={14} /></a></div><div className="dashboard-revision-metrics"><a href="#/revision"><BookMarked size={16} /><span><strong>{ready ? due.length : '…'}</strong><small>Due today</small></span></a><a href="#/revision"><CalendarDays size={16} /><span><strong>{ready ? overdue.length : '…'}</strong><small>Overdue</small></span></a><a href="#/revision"><CalendarDays size={16} /><span><strong>{ready ? upcoming.length : '…'}</strong><small>Upcoming</small></span></a><a href="#/revision?tab=flashcards"><Layers3 size={16} /><span><strong>{ready ? cardsDue.length : '…'}</strong><small>Cards due</small></span></a></div><div className="dashboard-revision-actions">{nextTopic ? <a className="revision-secondary" href={`#/study-mode?subject=${encodeURIComponent(nextTopic.subjectId || '')}&chapter=${encodeURIComponent(nextTopic.chapterId || '')}&topic=${encodeURIComponent(nextTopic.topicId || '')}`}><BookOpen size={14} /> Study {nextTopic.topicName || 'a due topic'}</a> : <a className="revision-secondary" href="#/revision">View revision queue <ArrowRight size={14} /></a>}<a className="revision-primary" href="#/revision?tab=flashcards"><Layers3 size={14} /> Practise flashcards</a></div></section>;
+}
+
 function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {
   const [goals, setGoals] = useState([]);
   const [habits, setHabits] = useState([]);
   const [records, setRecords] = useState([]);
+  const [revisionRecords, setRevisionRecords] = useState([]);
   const [topicStatuses, setTopicStatuses] = useState({});
   const [ready, setReady] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -741,6 +780,7 @@ function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {
       subscribeGoals(user.uid, (items) => { if (active) { setGoals(items); setReady(true); } }, () => { if (active) setReady(true); }),
       subscribeHabits(user.uid, (items) => { if (active) { setHabits(items); setReady(true); } }, () => { if (active) setReady(true); }),
       subscribeHabitRecords(user.uid, (items) => { if (active) { setRecords(items); setReady(true); } }, () => { if (active) setReady(true); }),
+      subscribeRevisionRecords(user.uid, (items) => { if (active) { setRevisionRecords(items); setReady(true); } }, () => { if (active) setReady(true); }),
     ];
     return () => { active = false; stops.forEach((stop) => stop()); };
   }, [user.uid]);
@@ -772,7 +812,7 @@ function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {
   return <section className="panel dashboard-goals-panel gh-dashboard-panel"><div className="panel-heading"><div><h2>Goals &amp; habits</h2><p>Progress, today’s plans, and your next deadlines</p></div><a className="panel-link" href="#/goals">Open Goals <ArrowRight size={14} /></a></div>
     {!ready ? <DashboardEmptyState icon={Target} title="Loading your goals and habits" description="Your saved progress will appear here." compact /> : <>
       <div className="gh-dashboard-summary"><div><small>Active goals</small><strong>{goals.filter((goal) => goal.status === 'active').length}</strong></div><div><small>Completed today</small><strong>{completedToday}</strong></div><div><small>Scheduled today</small><strong>{dueHabits.length}</strong></div></div>
-      {activeGoals.length ? <div className="gh-dashboard-goals">{activeGoals.map((goal) => { const progress = goalProgress(goal, { sessions, tasks, subjects, topicStatuses }); return <a href="#/goals" key={goal.id}><span><strong>{goal.title}</strong><small>{goal.deadline ? `Due ${goal.deadline}` : goal.category}</small></span><span><i><em style={{ width: `${progress.percent}%` }} /></i><b>{Math.round(progress.percent)}%</b></span></a>; })}</div> : <DashboardEmptyState icon={Target} title="No active goals yet" description="Set a target that matches what you want to work toward." href="#/goals" actionLabel="Create a goal" compact />}
+      {activeGoals.length ? <div className="gh-dashboard-goals">{activeGoals.map((goal) => { const progress = goalProgress(goal, { sessions, tasks, subjects, topicStatuses, revisionRecords }); return <a href="#/goals" key={goal.id}><span><strong>{goal.title}</strong><small>{goal.deadline ? `Due ${goal.deadline}` : goal.category}</small></span><span><i><em style={{ width: `${progress.percent}%` }} /></i><b>{Math.round(progress.percent)}%</b></span></a>; })}</div> : <DashboardEmptyState icon={Target} title="No active goals yet" description="Set a target that matches what you want to work toward." href="#/goals" actionLabel="Create a goal" compact />}
       <div className="gh-dashboard-habits"><div className="gh-dashboard-subhead"><strong>Today’s habits</strong><a href="#/habits">View habits <ArrowRight size={12} /></a></div>{dueHabits.length ? dueHabits.slice(0, 3).map((habit) => { const streak = habitStreak(habit, records, today); const complete = records.some((record) => record.habitId === habit.id && record.date === today && record.status === 'completed'); return <div key={habit.id}><span><strong>{habit.name}</strong><small><Flame size={11} /> {streak.current} streak occurrences</small></span>{complete ? <b className="done"><Check size={13} /> Done</b> : <button onClick={() => markDone(habit)}><Check size={13} /> Mark done</button>}</div>; }) : <p>No habits scheduled for today. You can review the week in Habits.</p>}{dueHabits.length > 3 && <a className="gh-dashboard-more" href="#/habits">+ {dueHabits.length - 3} more scheduled</a>}</div>
       {upcoming.length > 0 && <div className="gh-dashboard-deadlines"><CalendarDays size={13} /><span>Coming up: {upcoming.map((goal) => `${goal.title} · ${goal.deadline}`).join('  /  ')}</span></div>}
       {actionError && <p className="gh-dashboard-error">{actionError}</p>}

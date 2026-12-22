@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, BookOpen, CalendarDays,
-  Check, Clock3, Download, FileBarChart2, Flag, Flame, LoaderCircle, Printer,
+  BookMarked, Check, Clock3, Download, FileBarChart2, Flag, Flame, Layers3, LoaderCircle, Printer,
   Target, TrendingUp,
 } from 'lucide-react';
 import { buildStudyAnalytics, currentMonthRange, currentWeekRange, dateRangeBounds, previousDateRange, previousMonthToDateRange, previousWeekToDateRange, presetDateRange, reportPeriods, analyticsDateKey } from './studyAnalytics.js';
@@ -10,6 +10,8 @@ import { subscribeGoals, subscribeHabits, subscribeHabitRecords } from './goalsH
 import { subscribeSubjects } from './subjectStore.js';
 import { subscribeStudyPlans } from './studyPlanStore.js';
 import { subscribeStudySessions } from './studySessionStore.js';
+import { subscribeFlashcardDecks, subscribeFlashcardReviews, subscribeFlashcards, subscribeRevisionRecords } from './revisionStore.js';
+import { localDateKey, revisionConsistency } from './revisionLogic.js';
 import './analytics.css';
 
 export default function AnalyticsPage({ user, profile }) {
@@ -164,6 +166,7 @@ export default function AnalyticsPage({ user, profile }) {
     </section>
 
     <AnalyticsGoalsHabits user={user} />
+    <AnalyticsRevisionSummary user={user} />
 
     <section className="analytics-comparison panel"><div className="analytics-section-heading"><div><h2>Compared with the previous period</h2><p>{formatRange(analytics.previousRange.startDate, analytics.previousRange.endDate)}</p></div><span><ArrowUpRight size={17} /></span></div><div className="analytics-comparison-grid"><ComparisonMetric label="Actual study time" current={analytics.actualSeconds} previous={analytics.previous.actualSeconds} formatter={formatDuration} /><ComparisonMetric label="Tasks completed" current={analytics.completedInPeriod} previous={analytics.previous.completedInPeriod} formatter={(value) => String(value)} /><ComparisonMetric label="Planned time" current={analytics.plannedMinutes} previous={analytics.previous.plannedMinutes} formatter={formatMinutes} /></div></section>
 
@@ -190,6 +193,37 @@ export default function AnalyticsPage({ user, profile }) {
   </div>;
 }
 
+function AnalyticsRevisionSummary({ user }) {
+  const [records, setRecords] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [decks, setDecks] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let loaded = 0;
+    const markReady = () => { loaded += 1; if (active && loaded >= 4) setReady(true); };
+    const stops = [
+      subscribeRevisionRecords(user.uid, (items) => { if (active) setRecords(items); markReady(); }, markReady),
+      subscribeFlashcards(user.uid, (items) => { if (active) setCards(items); markReady(); }, markReady),
+      subscribeFlashcardDecks(user.uid, (items) => { if (active) setDecks(items); markReady(); }, markReady),
+      subscribeFlashcardReviews(user.uid, (items) => { if (active) setReviews(items); markReady(); }, markReady),
+    ];
+    return () => { active = false; stops.forEach((stop) => stop()); };
+  }, [user.uid]);
+  const today = localDateKey();
+  const scheduled = records.filter((item) => item.kind === 'topic' && item.status === 'scheduled');
+  const due = scheduled.filter((item) => item.scheduledDate === today).length;
+  const overdue = scheduled.filter((item) => item.scheduledDate < today).length;
+  const completedMonth = records.filter((item) => item.kind === 'topic' && item.status === 'completed' && String(item.completedDate || '').startsWith(today.slice(0, 7))).length;
+  const activeDeckIds = new Set(decks.filter((deck) => deck.status !== 'archived').map((deck) => deck.id));
+  const cardsDue = cards.filter((item) => item.status !== 'archived' && activeDeckIds.has(item.deckId) && (!item.dueDate || item.dueDate <= today)).length;
+  const correct = reviews.filter((item) => item.correct === true).length;
+  const accuracy = reviews.length ? Math.round(correct / reviews.length * 100) : null;
+  const consistency = revisionConsistency(records, 30, today);
+  return <section className="analytics-section panel analytics-revision-summary"><div className="analytics-section-heading"><div><h2>Revision and recall</h2><p>Scheduled topic reviews and recorded flashcard practice.</p></div><span><BookMarked size={18} /></span></div><div className="analytics-revision-grid">{[[CalendarDays, 'Due today', due], [Flag, 'Overdue topics', overdue], [Check, 'Topic reviews this month', completedMonth], [Layers3, 'Flashcards due', cardsDue], [TrendingUp, '30-day revision consistency', `${Math.round(consistency.percentage)}%`], [BookMarked, 'Recorded card accuracy', accuracy == null ? '—' : `${accuracy}%`]].map(([Icon, label, value]) => <div key={label}><Icon size={15} /><small>{label}</small><strong>{ready ? value : '…'}</strong></div>)}</div><div className="analytics-revision-footer"><span>{consistency.completed} of {consistency.scheduled} topic occurrences completed in the last 30 days · {reviews.length} rated card reviews recorded</span><a href="#/revision">Open Revision <ArrowRight size={13} /></a></div></section>;
+}
+
 function AnalyticsGoalsHabits({ user }) {
   const [goals, setGoals] = useState([]);
   const [habits, setHabits] = useState([]);
@@ -198,11 +232,12 @@ function AnalyticsGoalsHabits({ user }) {
   const [tasks, setTasks] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [topicStatuses, setTopicStatuses] = useState({});
+  const [revisionRecords, setRevisionRecords] = useState([]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let active = true;
     let count = 0;
-    const loaded = () => { count += 1; if (active && count >= 6) setReady(true); };
+    const loaded = () => { count += 1; if (active && count >= 7) setReady(true); };
     const onError = () => { if (active) setReady(true); };
     const stops = [
       subscribeGoals(user.uid, (items) => { if (active) setGoals(items); loaded(); }, onError),
@@ -211,6 +246,7 @@ function AnalyticsGoalsHabits({ user }) {
       subscribeStudySessions(user.uid, (items) => { if (active) setSessions(items); loaded(); }, onError),
       subscribeStudyPlans(user.uid, (items) => { if (active) setTasks(items); loaded(); }, onError),
       subscribeSubjects(user.uid, (items) => { if (active) setSubjects(items); loaded(); }, onError),
+      subscribeRevisionRecords(user.uid, (items) => { if (active) setRevisionRecords(items); loaded(); }, onError),
     ];
     return () => { active = false; stops.forEach((stop) => stop()); };
   }, [user.uid]);
@@ -228,7 +264,7 @@ function AnalyticsGoalsHabits({ user }) {
   }, [goals, user.uid]);
   const today = analyticsDateKey(new Date());
   const activeGoals = goals.filter((goal) => goal.status === 'active');
-  const progressData = { sessions, tasks, subjects, topicStatuses };
+  const progressData = { sessions, tasks, subjects, topicStatuses, revisionRecords };
   const dueHabits = habits.filter((habit) => habitDueToday(habit, records, today));
   const activeHabitIds = new Set(habits.filter((habit) => habit.status === 'active').map((habit) => habit.id));
   const completeToday = records.filter((record) => record.date === today && record.status === 'completed' && activeHabitIds.has(record.habitId)).length;

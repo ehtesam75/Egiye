@@ -5,7 +5,7 @@ export function dateKey(date = new Date()) {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 }
 
-export function goalAchievement(goal, { sessions = [], tasks = [], subjects = [] } = {}) {
+export function goalAchievement(goal, { sessions = [], tasks = [], subjects = [], revisionRecords = [] } = {}) {
   const target = Math.max(0, Number(goal.targetValue || 0));
   if (goal.measurement === 'manual') return Math.min(target, Math.max(0, Number(goal.manualValue || 0)));
   if (goal.measurement === 'milestones') return (goal.milestones || []).filter((item) => item.completed).length;
@@ -18,9 +18,11 @@ export function goalAchievement(goal, { sessions = [], tasks = [], subjects = []
       && (!goal.subjectId || task.subjectId === goal.subjectId) && isInGoalRange(task, goal)).length;
   }
   if (goal.measurement === 'revision') {
-    const remaining = subjects.filter((subject) => subject.status !== 'archived' && (!goal.subjectId || subject.id === goal.subjectId))
-      .reduce((sum, subject) => sum + Number(subject.revisionTopicCount || 0), 0);
-    return Math.max(0, Number(goal.revisionBaseline || 0) - remaining);
+    return revisionRecords.filter((record) => record.kind === 'topic' && record.status === 'completed'
+      && (!goal.subjectId || record.subjectId === goal.subjectId)
+      && (!goal.topicId || record.topicId === goal.topicId)
+      && (!goal.startDate || (record.completedDate || '') >= goal.startDate)
+      && (!goal.deadline || (record.completedDate || '') <= goal.deadline)).length;
   }
   if (goal.measurement === 'topics') {
     if (goal.topicId) {
@@ -161,13 +163,19 @@ export function habitConsistency(habit, records, days = 30, today = dateKey()) {
   return scheduled ? done / scheduled * 100 : 0;
 }
 
-export function isHabitAutoSuggested(habit, sessions, records, date = dateKey()) {
-  if (habit.targetType === 'quantity') return false;
-  if (String(habit.category || '').toLowerCase() === 'revision') return false;
-  if (!habit.subjectId && String(habit.category || '').toLowerCase() !== 'study') return false;
+export function isHabitAutoSuggested(habit, sessions, records, date = dateKey(), revisionRecords = []) {
+  const isRevisionHabit = String(habit.category || '').toLowerCase() === 'revision';
+  if (!isRevisionHabit && habit.targetType === 'quantity') return false;
+  if (!isRevisionHabit && !habit.subjectId && String(habit.category || '').toLowerCase() !== 'study') return false;
   if (records.some((record) => record.habitId === habit.id && record.date === date && record.status === 'completed')) return false;
   if (!isHabitScheduled(habit, date)) return false;
   if (habit.frequency === 'weekly' && habitWeekCount(habit, records, date) >= Math.max(1, Number(habit.targetPerWeek || 1))) return false;
+  if (isRevisionHabit) {
+    const completed = revisionRecords.filter((item) => item.kind === 'topic' && item.status === 'completed'
+      && (item.completedDate || dateKey(new Date(Number(item.completedAtMs || 0)))) === date
+      && (!habit.subjectId || item.subjectId === habit.subjectId)).length;
+    return completed >= Math.max(1, Number(habit.targetType === 'quantity' ? habit.targetQuantity : 1));
+  }
   const seconds = sessions.filter((session) => session.status === 'completed' && dateKey(new Date(Number(session.startedAtMs || 0))) === date
     && (!habit.subjectId || session.subjectId === habit.subjectId))
     .reduce((sum, session) => sum + Number(session.actualStudySeconds || 0), 0);

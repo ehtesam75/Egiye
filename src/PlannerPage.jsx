@@ -18,6 +18,9 @@ const dayPeriods = [
 ];
 
 export default function PlannerPage({ user, profile }) {
+  const revisionParams = new URLSearchParams(window.location.hash.split('?')[1] || '');
+  const revisionDate = revisionParams.get('date') || localDateKey(new Date());
+  const revisionTopicName = revisionParams.get('topicName') || 'topic';
   const [plans, setPlans] = useState([]);
   const [plansReady, setPlansReady] = useState(false);
   const [planError, setPlanError] = useState('');
@@ -25,8 +28,11 @@ export default function PlannerPage({ user, profile }) {
   const [subjectDetails, setSubjectDetails] = useState({});
   const [subjectError, setSubjectError] = useState('');
   const [view, setView] = useState('week');
-  const [selectedDate, setSelectedDate] = useState(() => localDateKey(new Date()));
-  const [editor, setEditor] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(() => revisionParams.get('revision') === '1' ? revisionDate : localDateKey(new Date()));
+  const [editor, setEditor] = useState(() => revisionParams.get('revision') === '1' ? {
+    mode: 'create', date: revisionDate, recurrence: null,
+    suggestion: { title: revisionParams.get('title') || `Revise ${revisionTopicName}`, subjectId: revisionParams.get('subject') || '', chapterId: revisionParams.get('chapter') || '', topicId: revisionParams.get('topic') || '', scheduledDate: revisionDate },
+  } : null);
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');

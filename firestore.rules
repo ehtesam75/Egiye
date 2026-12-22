@@ -36,6 +36,22 @@ service cloud.firestore {
         allow read, write: if isOwner(userId);
       }
 
+      match /revisionRecords/{revisionId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /flashcardDecks/{deckId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /flashcards/{flashcardId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /flashcardReviews/{reviewId} {
+        allow read, write: if isOwner(userId);
+      }
+
       match /goals/{goalId} {
         allow read, write: if isOwner(userId);
 

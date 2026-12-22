@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { isTopicComplete } from './subjectProgress.js';
+import { addLocalDays, localDateKey } from './revisionLogic.js';
 
 export const topicStatuses = ['Not Started', 'In Progress', 'Completed', 'Needs Revision', 'Mastered'];
 export const priorities = ['Low', 'Medium', 'High'];
@@ -183,17 +184,27 @@ export async function createTopic(uid, subjectId, chapterId, values) {
       updatedAt: serverTimestamp(),
     });
   });
+  if (['Completed', 'Mastered', 'Needs Revision'].includes(clean.status)) {
+    try {
+      const { scheduleTopicRevision } = await import('./revisionStore.js');
+      await scheduleTopicRevision(uid, { subjectId, chapterId, topicId: ref.id, topicName: clean.name, scheduledDate: addLocalDays(localDateKey(), 1), source: clean.status === 'Needs Revision' ? 'topic-needs-revision' : 'topic-completion' });
+    } catch { /* Topic data stays saved even if the optional first revision cannot be scheduled. */ }
+  }
   return ref.id;
 }
 
-export async function updateTopic(uid, subjectId, chapterId, topicId, values) {
+export async function updateTopic(uid, subjectId, chapterId, topicId, values, options = {}) {
   const topicRef = doc(topicsPath(uid, subjectId, chapterId), topicId);
   const parentRef = subjectPath(uid, subjectId);
   const clean = cleanTopic(values);
+  let scheduleRevision = false;
   await runTransaction(requireDb(), async (transaction) => {
     const previous = await transaction.get(topicRef);
     const parent = await transaction.get(parentRef);
     if (!previous.exists()) throw new Error('This topic no longer exists. Refresh the chapter and try again.');
+    const previousStatus = previous.data().status || 'Not Started';
+    scheduleRevision = (clean.status === 'Needs Revision' && previousStatus !== 'Needs Revision')
+      || (['Completed', 'Mastered'].includes(clean.status) && !isComplete(previousStatus));
     const delta = Number(isComplete(clean.status)) - Number(isComplete(previous.data().status));
     const revisionDelta = Number(clean.status === 'Needs Revision') - Number(previous.data().status === 'Needs Revision');
     transaction.update(topicRef, { ...clean, updatedAt: serverTimestamp() });
@@ -205,6 +216,12 @@ export async function updateTopic(uid, subjectId, chapterId, topicId, values) {
       });
     }
   });
+  if (scheduleRevision && options.scheduleRevision !== false) {
+    try {
+      const { scheduleTopicRevision } = await import('./revisionStore.js');
+      await scheduleTopicRevision(uid, { subjectId, chapterId, topicId, topicName: clean.name, scheduledDate: addLocalDays(localDateKey(), 1), source: clean.status === 'Needs Revision' ? 'topic-needs-revision' : 'topic-completion' });
+    } catch { /* Topic data stays saved even if the optional first revision cannot be scheduled. */ }
+  }
 }
 
 export async function deleteTopic(uid, subjectId, chapterId, topicId) {

@@ -33,9 +33,12 @@ export default function StudyModePage({ user, selectedTaskId = '' }) {
   const [historySubject, setHistorySubject] = useState('all');
   const advancing = useRef(false);
   const notifiedCountdown = useRef('');
-  const [setup, setSetup] = useState({
-    timerMode: 'stopwatch', subjectId: '', chapterId: '', topicId: '', studyPlanId: '',
-    countdownMinutes: 25, studyMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, cyclesBeforeLongBreak: 4,
+  const [setup, setSetup] = useState(() => {
+    const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    return {
+      timerMode: 'stopwatch', subjectId: params.get('subject') || '', chapterId: params.get('chapter') || '', topicId: params.get('topic') || '', studyPlanId: '',
+      countdownMinutes: 25, studyMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, cyclesBeforeLongBreak: 4,
+    };
   });
 
   useEffect(() => {

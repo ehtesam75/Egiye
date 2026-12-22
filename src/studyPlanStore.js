@@ -100,6 +100,33 @@ export async function createTask(uid, values) {
   return ref.id;
 }
 
+export async function createRevisionTask(uid, revision) {
+  const id = `revision_${String(revision.id || '').replaceAll('/', '_')}`;
+  if (id === 'revision_') throw new Error('This revision occurrence has no saved ID.');
+  const ref = planPath(uid, id);
+  const clean = cleanTask({
+    title: `Revise ${revision.topicName || 'topic'}`,
+    description: 'Topic revision linked to the Revision workspace.',
+    scheduledDate: revision.scheduledDate || '', deadline: revision.scheduledDate || '',
+    subjectId: revision.subjectId || '', subjectName: revision.subjectName || '',
+    chapterId: revision.chapterId || '', chapterName: revision.chapterName || '',
+    topicId: revision.topicId || '', topicName: revision.topicName || '',
+    priority: 'Medium', targetType: 'none', taskStatus: 'Not Started',
+  });
+  let created = false;
+  await runTransaction(db, async (transaction) => {
+    const existing = await transaction.get(ref);
+    if (existing.exists()) return;
+    transaction.set(ref, {
+      ...clean, kind: 'task', status: 'pending', completedQuantity: 0, actualDurationMinutes: 0,
+      completionPercent: 0, recurrenceGroupId: '', recurrence: null, revisionRecordId: revision.id,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    created = true;
+  });
+  return { id, created };
+}
+
 export async function updateTask(uid, planId, values) {
   const clean = cleanTask(values);
   const ref = planPath(uid, planId);
