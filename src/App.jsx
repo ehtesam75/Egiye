@@ -19,6 +19,7 @@ import StudyModePage from './StudyModePage.jsx';
 import './goalsHabits.css';
 import './revision.css';
 import './examinations.css';
+import './resources.css';
 import { dateKey, goalProgress, habitDueToday, habitStreak } from './goalHabitLogic.js';
 import { recordHabitOccurrence, subscribeGoals, subscribeHabitRecords, subscribeHabits } from './goalsHabitsStore.js';
 import { subscribeFlashcardDecks, subscribeFlashcards, subscribeRevisionRecords } from './revisionStore.js';
@@ -32,6 +33,7 @@ const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyGoalsHabitsPage = lazy(() => import('./GoalsHabitsPage.jsx'));
 const LazyRevisionPage = lazy(() => import('./RevisionPage.jsx'));
 const LazyExaminationsPage = lazy(() => import('./ExaminationsPage.jsx'));
+const LazyResourcesPage = lazy(() => import('./ResourcesPage.jsx'));
 
 function GoalsHabitsPage(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading goals and habits…</div>}><LazyGoalsHabitsPage {...props} /></Suspense>;
@@ -43,6 +45,10 @@ function RevisionPageRoute(props) {
 
 function ExaminationsPageRoute(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading examinations…</div>}><LazyExaminationsPage {...props} /></Suspense>;
+}
+
+function ResourcesPageRoute(props) {
+  return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your resources…</div>}><LazyResourcesPage {...props} /></Suspense>;
 }
 
 const sections = [
@@ -349,7 +355,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' || route === 'habits' ? <GoalsHabitsPage user={user} initialTab={route === 'habits' ? 'habits' : 'goals'} /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' || route === 'habits' ? <GoalsHabitsPage user={user} initialTab={route === 'habits' ? 'habits' : 'goals'} /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
@@ -733,6 +739,7 @@ function Dashboard({ user, profile }) {
 
     <DashboardRevisionSummary user={user} />
     <DashboardExamSummary user={user} />
+    <DashboardResourcesSummary user={user} />
 
     <section className="panel dashboard-quick-actions"><div className="panel-heading"><div><h2>Quick actions</h2><p>Open a study area and see what’s available</p></div></div><div className="dashboard-actions-grid">
       <DashboardAction icon={BookOpen} title="Manage subjects" description="Subjects, chapters and topics" href="#/subjects" />
@@ -798,6 +805,36 @@ function DashboardExamSummary({ user }) {
   const latest = results[0];
   const days = next ? examDaysRemaining(next.examDate, today) : null;
   return <section className="panel dashboard-exam-summary"><div className="panel-heading"><div><h2>Examination check-in</h2><p>Upcoming dates, preparation and recent marks</p></div><a className="panel-link" href="#/examinations">Open Examinations <ArrowRight size={14} /></a></div>{!ready ? <DashboardEmptyState icon={GraduationCap} title="Loading examinations" description="Your upcoming dates and results are being loaded." compact /> : exams.length || results.length ? <><div className="dashboard-exam-metrics"><a href="#/examinations"><CalendarDays size={16} /><span><strong>{upcoming.length}</strong><small>Upcoming exams</small></span></a><a href="#/examinations"><Target size={16} /><span><strong>{nextProgress ? `${nextProgress.percentage}%` : '—'}</strong><small>Next exam prepared</small></span></a><a href="#/examinations?tab=results"><TrendingUp size={16} /><span><strong>{latest ? `${Number(latest.percentage).toFixed(1)}%` : '—'}</strong><small>Latest result</small></span></a></div><div className="dashboard-exam-next">{next ? <a href="#/examinations"><span><GraduationCap size={15} /></span><strong>{next.title}</strong><small>{next.subjectName || 'No subject'} · {days === 0 ? 'Today' : `In ${days} day${days === 1 ? '' : 's'}`}</small><b>{nextProgress?.total ? `${nextProgress.prepared}/${nextProgress.total} topics prepared` : 'Add syllabus topics'}</b></a> : <p>No upcoming examinations. <a href="#/examinations">Add an examination <ArrowRight size={12} /></a></p>}</div></> : <DashboardEmptyState icon={GraduationCap} title="No examinations added yet" description="Add your next exam date, connect its topics and track your preparation." href="#/examinations" actionLabel="Open Examinations" compact />}</section>;
+}
+
+function DashboardResourcesSummary({ user }) {
+  const [resources, setResources] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let loaded = 0;
+    const stops = [];
+    const done = () => { loaded += 1; if (active && loaded === 2) setReady(true); };
+    import('./resourcesStore.js').then(({ subscribeResources, subscribeNotes }) => {
+      if (!active) return;
+      stops.push(subscribeResources(user.uid, (items) => { if (active) setResources(items); done(); }, () => { if (active) { setFailed(true); setReady(true); } }));
+      stops.push(subscribeNotes(user.uid, (items) => { if (active) setNotes(items); done(); }, () => { if (active) { setFailed(true); setReady(true); } }));
+    }).catch(() => { if (active) { setFailed(true); setReady(true); } });
+    return () => { active = false; stops.forEach((stop) => stop()); };
+  }, [user.uid]);
+  const latestResource = resources[0];
+  const latestNote = notes[0];
+  return <section className="panel dashboard-resources-panel"><div className="panel-heading"><div><h2>Resources &amp; notes</h2><p>Your saved study materials and writing</p></div><a className="panel-link" href="#/resources">Open library <ArrowRight size={14} /></a></div>
+    {!ready ? <DashboardEmptyState icon={Compass} title="Loading your library" description="Your saved resources and notes are being loaded." compact /> : failed ? <DashboardEmptyState icon={Compass} title="Library summary unavailable" description="Open Resources to check your saved materials." href="#/resources" actionLabel="Open Resources" compact /> : resources.length || notes.length ? <><div className="dashboard-resource-counts"><a href="#/resources?view=resources"><strong>{resources.length}</strong><span>resources</span></a><a href="#/resources?view=notes"><strong>{notes.length}</strong><span>notes</span></a><span><strong>{resources.filter((item) => item.bookmarked).length + notes.filter((item) => item.bookmarked).length}</strong><span>bookmarked</span></span></div><div className="dashboard-resource-recent">{[latestNote && { kind: 'Note', title: latestNote.title || 'Untitled note', item: latestNote }, latestResource && { kind: latestResource.type === 'link' ? 'Link' : 'File', title: latestResource.name, item: latestResource }].filter(Boolean).sort((a, b) => dashboardTimestamp(b.item.updatedAt || b.item.uploadedAt || b.item.createdAt) - dashboardTimestamp(a.item.updatedAt || a.item.uploadedAt || a.item.createdAt)).map((entry) => <a href={`#/resources?view=${entry.kind === 'Note' ? 'notes' : 'resources'}`} key={`${entry.kind}-${entry.item.id}`}><span><Compass size={14} /></span><span><strong>{entry.title}</strong><small>{entry.kind}{entry.item.topicName ? ` · ${entry.item.topicName}` : ''}</small></span><ArrowRight size={13} /></a>)}</div></> : <DashboardEmptyState icon={Compass} title="Your library is ready" description="Save a resource or write a note for your next study session." href="#/resources" actionLabel="Open Resources" compact />}
+  </section>;
+}
+
+function dashboardTimestamp(value) {
+  if (typeof value?.toMillis === 'function') return value.toMillis();
+  if (typeof value?.seconds === 'number') return value.seconds * 1000;
+  return Number(value || 0);
 }
 
 function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {

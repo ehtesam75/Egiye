@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function supportedType() {
+      return request.resource.contentType == 'application/pdf'
+        || request.resource.contentType == 'application/msword'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        || request.resource.contentType == 'application/vnd.ms-powerpoint'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        || request.resource.contentType == 'application/vnd.ms-excel'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        || request.resource.contentType == 'text/plain'
+        || request.resource.contentType == 'image/png'
+        || request.resource.contentType == 'image/jpeg'
+        || request.resource.contentType == 'image/gif'
+        || request.resource.contentType == 'image/webp'
+        || request.resource.contentType == 'image/svg+xml';
+    }
+
+    match /users/{userId}/resources/{resourceId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && supportedType();
+      allow delete: if isOwner(userId);
+    }
+  }
+}
