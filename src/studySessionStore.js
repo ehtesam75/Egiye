@@ -22,7 +22,9 @@ function fromSnapshot(snapshot) { return { id: snapshot.id, ...snapshot.data() }
 
 export function subscribeCurrentStudySession(uid, onSession, onError) {
   let sessionUnsubscribe = () => {};
-  let currentId = '';
+  // Use null as the uninitialized value so an initial empty pointer still emits
+  // onSession(null) and lets Study Mode finish its loading state.
+  let currentId = null;
   const stateUnsubscribe = onSnapshot(currentRef(uid), (snapshot) => {
     const nextId = snapshot.data()?.sessionId || '';
     if (nextId === currentId) return;

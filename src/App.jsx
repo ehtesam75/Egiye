@@ -8,7 +8,7 @@ import {
   ArrowDownRight, ArrowLeft, ArrowRight, Bell, BookOpen,
   BookMarked, CalendarDays, Check, ChevronDown, CircleHelp, Clock3,
   Command, Compass, Eye, EyeOff, Flame, GraduationCap, Layers3, LayoutDashboard, LoaderCircle,
-  LockKeyhole, LogOut, Mail, MailCheck, Menu, Plus,
+  LockKeyhole, LogOut, Mail, MailCheck, Menu, Plus, Settings, UserRound,
   RefreshCw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
 import { auth, firebaseConfigured, googleProvider } from './firebase.js';
@@ -120,7 +120,10 @@ function App() {
   const [locationHash, setLocationHash] = useState(window.location.hash);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const noticeWrapRef = useRef(null);
+  const profileMenuWrapRef = useRef(null);
+  const profileMenuTriggerRef = useRef(null);
   const browserFiredRef = useRef({ uid: '', ids: new Set() });
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -147,6 +150,7 @@ function App() {
       setLocationHash(window.location.hash);
       setMobileOpen(false);
       setNoticeOpen(false);
+      setProfileMenuOpen(false);
       if (nextRoute !== 'verify-email') {
         setAuthError('');
         setAuthSuccess('');
@@ -237,6 +241,36 @@ function App() {
     document.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
   }, [noticeOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (!profileMenuWrapRef.current?.contains(event.target)) setProfileMenuOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+        profileMenuTriggerRef.current?.focus();
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...(profileMenuWrapRef.current?.querySelectorAll('[role="menuitem"]') || [])];
+      if (!items.length) return;
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement);
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? items.length - 1
+          : event.key === 'ArrowDown' ? (current + 1) % items.length
+            : current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+      items[next].focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     if (!user?.uid || !notificationPreferences.browserNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return undefined;
@@ -481,11 +515,22 @@ function App() {
 
     <div className="main-frame">
       <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div className="crumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active.label}</strong></div></div>
-        <div className="topbar-right"><span className="top-date">{date}</span><div className="notice-wrap" ref={noticeWrapRef}><button className={`icon-button notification-button ${noticeOpen ? 'notice-active' : ''}`} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={noticeOpen} aria-controls="notification-popover" onClick={() => setNoticeOpen(!noticeOpen)}><Bell size={19} />{unreadCount > 0 && <i aria-hidden="true" />}</button>
+        <div className="topbar-right"><span className="top-date">{date}</span><div className="notice-wrap" ref={noticeWrapRef}><button className={`icon-button notification-button ${noticeOpen ? 'notice-active' : ''}`} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={noticeOpen} aria-controls="notification-popover" onClick={() => { setProfileMenuOpen(false); setNoticeOpen((open) => !open); }}><Bell size={19} />{unreadCount > 0 && <i aria-hidden="true" />}</button>
           {noticeOpen && <div className="notice-popover" id="notification-popover" role="dialog" aria-label="Notifications"><div className="notice-heading"><div><strong>Notifications</strong><span>{unreadCount} unread</span></div>{unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead}>Mark all read</button>}</div>
             {notificationItems.length ? <div className="notice-list">{notificationItems.map((item) => { const read = readNotificationIds.has(item.id); const Icon = item.kind === 'exam' ? GraduationCap : item.kind === 'deadline' ? Check : CalendarDays; return <a key={item.id} href={item.href} className={`notice-item ${read ? 'notice-read' : ''}`} onClick={() => markNotificationRead(item.id)}><span className={`notice-item-icon notice-${item.kind}`}><Icon size={15} /></span><span className="notice-item-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>{!read && <i aria-label="Unread" />}</a>; })}</div> : <div className="notice-empty"><span><Bell size={17} /></span><strong>{!notificationPreferencesReady || !notificationDataReady ? 'Loading notifications' : ['studyReminders', 'deadlineReminders', 'examReminders'].some((key) => notificationPreferences[key]) ? 'You’re all caught up' : 'Reminders are paused'}</strong><small>{!notificationPreferencesReady || !notificationDataReady ? 'Checking your saved reminders.' : ['studyReminders', 'deadlineReminders', 'examReminders'].some((key) => notificationPreferences[key]) ? 'Upcoming study activities, deadlines, and exams will appear here.' : 'Turn on the reminders you want in Settings.'}</small></div>}
             <a className="notice-settings-link" href="#/settings?section=notifications">Manage notification settings <ArrowRight size={13} /></a></div>}</div>
-          <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
+          <div className="profile-menu-wrap" ref={profileMenuWrapRef}>
+            <button ref={profileMenuTriggerRef} type="button" className={`top-profile profile-menu-trigger ${profileMenuOpen ? 'profile-menu-active' : ''}`} aria-label="Open account menu" aria-haspopup="menu" aria-expanded={profileMenuOpen} aria-controls="account-menu" onClick={() => { setNoticeOpen(false); setProfileMenuOpen((open) => !open); }}>
+              <span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} />
+            </button>
+            {profileMenuOpen && <div className="account-menu" id="account-menu" role="menu" aria-label="Account options">
+              <div className="account-menu-heading" role="group" aria-label="Signed-in account"><strong>{user?.displayName || 'Your account'}</strong><span>{user?.email || 'Signed-in account'}</span></div>
+              <a href="#/onboarding?edit=1" role="menuitem" onClick={() => setProfileMenuOpen(false)}><UserRound size={16} /> Profile &amp; preferences</a>
+              <a href="#/settings" role="menuitem" onClick={() => setProfileMenuOpen(false)}><Settings size={16} /> Settings</a>
+              <div className="account-menu-divider" role="separator" />
+              <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); handleSignOut(); }}><LogOut size={16} /> Sign out</button>
+            </div>}
+          </div></div>
       </header>
       <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : route === 'settings' ? <SettingsPageRoute user={user} profile={profile} notificationPreferences={notificationPreferences} preferencesReady={notificationPreferencesReady} onNotificationPreferencesChange={setNotificationPreferences} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
     </div>

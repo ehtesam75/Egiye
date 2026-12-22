@@ -2,11 +2,13 @@ export const taskStatuses = ['Not Started', 'In Progress', 'Partially Completed'
 export const targetTypes = ['none', 'quantity', 'duration', 'percentage'];
 
 export function taskStatus(plan = {}) {
+  plan ||= {};
   if (taskStatuses.includes(plan.taskStatus)) return plan.taskStatus;
   return plan.status === 'completed' ? 'Completed' : 'Not Started';
 }
 
 export function taskAchievement(plan = {}) {
+  plan ||= {};
   const type = plan.targetType || 'none';
   if (type === 'quantity') {
     const target = Number(plan.targetQuantity || 0);
