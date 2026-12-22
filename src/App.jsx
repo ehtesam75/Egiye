@@ -12,10 +12,6 @@ import {
   RefreshCw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
 import { auth, firebaseConfigured, googleProvider } from './firebase.js';
-import PlannerPage from './PlannerPage.jsx';
-import SubjectsPage from './SubjectsPage.jsx';
-import TasksPage from './TasksPage.jsx';
-import StudyModePage from './StudyModePage.jsx';
 import './goalsHabits.css';
 import './revision.css';
 import './examinations.css';
@@ -30,6 +26,10 @@ import { isTaskCompleted, isTaskOpen, isTaskOverdue, taskStatus } from './taskPr
 import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
+const LazyPlannerPage = lazy(() => import('./PlannerPage.jsx'));
+const LazySubjectsPage = lazy(() => import('./SubjectsPage.jsx'));
+const LazyTasksPage = lazy(() => import('./TasksPage.jsx'));
+const LazyStudyModePage = lazy(() => import('./StudyModePage.jsx'));
 const LazyGoalsHabitsPage = lazy(() => import('./GoalsHabitsPage.jsx'));
 const LazyRevisionPage = lazy(() => import('./RevisionPage.jsx'));
 const LazyExaminationsPage = lazy(() => import('./ExaminationsPage.jsx'));
@@ -37,6 +37,26 @@ const LazyResourcesPage = lazy(() => import('./ResourcesPage.jsx'));
 
 function GoalsHabitsPage(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading goals and habits…</div>}><LazyGoalsHabitsPage {...props} /></Suspense>;
+}
+
+function PlannerPageRoute(props) {
+  return <Suspense fallback={<WorkspacePageLoading label="Loading your study planner…" />}><LazyPlannerPage {...props} /></Suspense>;
+}
+
+function SubjectsPageRoute(props) {
+  return <Suspense fallback={<WorkspacePageLoading label="Loading your subjects…" />}><LazySubjectsPage {...props} /></Suspense>;
+}
+
+function TasksPageRoute(props) {
+  return <Suspense fallback={<WorkspacePageLoading label="Loading your tasks…" />}><LazyTasksPage {...props} /></Suspense>;
+}
+
+function StudyModePageRoute(props) {
+  return <Suspense fallback={<WorkspacePageLoading label="Loading Study Mode…" />}><LazyStudyModePage {...props} /></Suspense>;
+}
+
+function WorkspacePageLoading({ label }) {
+  return <div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> {label}</div>;
 }
 
 function RevisionPageRoute(props) {
@@ -352,7 +372,7 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }

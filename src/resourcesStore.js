@@ -2,12 +2,11 @@ import {
   addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp,
   setDoc, updateDoc, where,
 } from 'firebase/firestore';
-import { deleteObject, getBytes, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from './firestoreClient.js';
-import { storage } from './storageClient.js';
-import { acceptedResourceExtensions, fileExtension, maxResourceFileBytes, mimeTypeForExtension, validateResourceFile } from './resourceLogic.js';
+import { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile } from './resourceLogic.js';
 
 export { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile };
+export const resourceStorageUnavailableMessage = 'Private file uploads, previews, and downloads require Firebase Cloud Storage, which is not available on the Spark plan. Links, notes, and saved file details remain available.';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
@@ -20,7 +19,7 @@ function notesCollection(uid) { return userCollection(uid, 'notes'); }
 function resourceRef(uid, id) { return doc(resourcesCollection(uid), id); }
 function fromSnapshot(snapshot) { return { id: snapshot.id, ...snapshot.data() }; }
 
-export function resourceStorageAvailable() { return Boolean(storage); }
+export function resourceStorageAvailable() { return false; }
 
 export function subscribeResources(uid, onItems, onError) {
   return onSnapshot(resourcesCollection(uid), (snapshot) => onItems(snapshot.docs.map(fromSnapshot).sort((a, b) => timestampMillis(b.uploadedAt) - timestampMillis(a.uploadedAt))), onError);
@@ -66,44 +65,18 @@ export async function saveResourceDetails(uid, id, values) {
 }
 
 export async function uploadResource(uid, file, values, onProgress = () => {}) {
-  if (!storage) throw new Error('Firebase Storage is unavailable. Set VITE_FIREBASE_STORAGE_BUCKET in your local configuration.');
-  validateResourceFile(file);
-  const refDoc = doc(resourcesCollection(uid));
-  const storagePath = `users/${uid}/resources/${refDoc.id}`;
-  const fileRef = ref(storage, storagePath);
-  const contentType = mimeTypeForExtension(fileExtension(file.name));
-  try {
-    await new Promise((resolve, reject) => {
-      const task = uploadBytesResumable(fileRef, file, { contentType });
-      task.on('state_changed', (snapshot) => onProgress(snapshot.totalBytes ? Math.round(snapshot.bytesTransferred / snapshot.totalBytes * 100) : 0), reject, resolve);
-    });
-    const clean = cleanResourceDetails({ ...values, type: 'file', name: values.name || file.name });
-    await setDoc(refDoc, {
-      ...clean, originalFileName: file.name.slice(0, 180), extension: fileExtension(file.name),
-      mimeType: contentType, fileSize: file.size, storagePath,
-      createdAt: serverTimestamp(), uploadedAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    });
-    return refDoc.id;
-  } catch (error) {
-    try { await deleteObject(fileRef); } catch { /* The upload may not have created an object. */ }
-    throw storageError(error);
-  }
+  throw new Error(resourceStorageUnavailableMessage);
 }
 
 export async function deleteResource(uid, item) {
   if (item.storagePath) {
-    if (!storage) throw new Error('Firebase Storage is unavailable, so this private file cannot be deleted safely.');
-    try { await deleteObject(ref(storage, item.storagePath)); }
-    catch (error) { if (error?.code !== 'storage/object-not-found') throw storageError(error); }
+    throw new Error(`${resourceStorageUnavailableMessage} This file record was kept so its existing storage reference is not lost.`);
   }
   await deleteDoc(resourceRef(uid, item.id));
 }
 
 export async function getResourceBytes(item) {
-  if (!storage) throw new Error('Firebase Storage is unavailable.');
-  if (!item?.storagePath) throw new Error('This resource has no stored file.');
-  try { return await getBytes(ref(storage, item.storagePath), maxResourceFileBytes); }
-  catch (error) { throw storageError(error); }
+  throw new Error(resourceStorageUnavailableMessage);
 }
 
 export async function toggleResourceBookmark(uid, item) {
@@ -154,11 +127,5 @@ function cleanResourceDetails(values) {
 function cleanTags(value) {
   const values = Array.isArray(value) ? value : String(value || '').split(',');
   return [...new Set(values.map((item) => String(item).trim().toLowerCase().slice(0, 32)).filter(Boolean))].slice(0, 16);
-}
-function storageError(error) {
-  if (error?.code === 'storage/unauthorized') return new Error('Storage denied this private file action. Confirm that the Storage rules have been published.');
-  if (error?.code === 'storage/canceled') return new Error('The file upload was cancelled.');
-  if (error?.code === 'storage/quota-exceeded') return new Error('The Firebase Storage quota has been reached.');
-  return new Error(error?.message || 'The resource file could not be accessed. Check your connection and Storage rules.');
 }
 function timestampMillis(value) { return typeof value?.toMillis === 'function' ? value.toMillis() : typeof value?.seconds === 'number' ? value.seconds * 1000 : Number(value || 0); }

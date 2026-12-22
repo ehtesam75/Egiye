@@ -4,11 +4,12 @@ Egiye is a responsive study management app with a public landing page, Firebase 
 
 ## Firebase setup
 
-1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and register a Web app.
-2. Enable **Email/Password** in **Authentication → Sign-in method**. To enable Google sign-in, enable **Google** and set its support email.
-3. Add the local development host and production host in **Authentication → Settings → Authorized domains**.
-4. Create a **Cloud Firestore** database.
-5. Copy `.env.example` to `.env.local`, then fill in the Web app configuration values. Restart Vite after editing the file.
+Egiye uses the existing Firebase project `egiye-7f736`. Do not create another project or database. Its browser configuration is in `.env.local`, which is ignored by Git.
+
+1. In Firebase Console, confirm **Email/Password** is enabled under **Authentication → Sign-in method**. Google sign-in is also supported when its provider is enabled.
+2. Confirm the Firebase Hosting domain is present under **Authentication → Settings → Authorized domains**. Firebase's default `web.app` and `firebaseapp.com` domains are normally authorized automatically.
+3. Keep the existing Cloud Firestore database and data. Do not provision Cloud Storage, Cloud Functions, or another paid service for this app.
+4. For a fresh local checkout, copy `.env.example` to `.env.local`, then add the existing Firebase Web app values. Restart Vite after editing the file.
 
    ```powershell
    Copy-Item .env.example .env.local
@@ -19,7 +20,7 @@ The browser app uses Firebase's public Web configuration. Never put service-acco
 
 ### Firestore security
 
-Publish the full rules in [`firestore.rules`](firestore.rules) in **Firestore → Rules** before using onboarding, subjects, or the study planner. Signed-in users can access only their own `users/{uid}` document and the subject and study plan collections nested beneath it. The app saves profile information and onboarding progress in the user document.
+The owner-only rules in [`firestore.rules`](firestore.rules) are mapped in `firebase.json`. Signed-in users can access only their own `users/{uid}` document and the feature collections nested beneath it. The app saves profile information and onboarding progress in the user document.
 
 Subject and study records use this structure:
 
@@ -35,7 +36,7 @@ users/{uid}/studySessions/{sessionId}
 users/{uid}/studySessionState/current
 ```
 
-The rules check the signed-in UID at each level. Chapter access also requires the parent subject to exist; topic access requires its subject and chapter to exist. Study plans, nested progress history, study sessions, and the active-session pointer are scoped to the signed-in user's records. After editing rules, paste the full contents of `firestore.rules` into **Firestore → Rules** and publish them. Existing profile/onboarding access remains covered by the `users/{uid}` rule.
+The rules check the signed-in UID at each level. Chapter access also requires the parent subject to exist; topic access requires its subject and chapter to exist. Study plans, nested progress history, study sessions, and the active-session pointer are scoped to the signed-in user's records. The Hosting deployment command below does not deploy Firestore rules. Review and deploy rules separately if they are changed.
 
 Email verification and password reset use Firebase's hosted action page and return to Egiye. The project domain must be authorised in Firebase.
 
@@ -107,7 +108,43 @@ npm run build
 npm run preview
 ```
 
-The static build is written to `dist/` and can be deployed to static hosting such as GitHub Pages, Cloudflare Pages, or Netlify.
+The static build is written to `dist/`. Firebase Hosting serves this folder and preserves hash-based routing without server rewrites. Hashed assets receive long-lived immutable caching; `index.html` revalidates so new releases load promptly. Only `dist/` is public, so local environment files, source files, and Firebase rules are not hosted.
+
+## Spark plan and file resources
+
+Egiye is prepared for Firebase's Spark plan. Firebase Hosting includes 10 GB of stored site content and up to 360 MB/day of data transfer at no cost. Cloud Firestore's free quota is 1 GiB stored data, 50,000 document reads/day, 20,000 writes/day, and 20,000 deletes/day. Exceeding a Spark quota can make a service unavailable until its quota resets. See the current [Firebase Hosting quotas](https://firebase.google.com/docs/hosting/usage-quotas-pricing) and [Firestore quotas](https://firebase.google.com/docs/firestore/quotas).
+
+Cloud Storage for Firebase requires Blaze and a linked billing account as of February 3, 2026. Egiye therefore keeps file uploads, previews, and downloads disabled on Spark. Existing file metadata remains in Firestore, and file records with stored content cannot be deleted through Egiye while Storage is unavailable. Links, notes, folders, and file metadata continue to work. There is no zero-cost, synchronized cloud file store among the approved services, so the binary file feature is a known limitation under the no-billing requirement. See Firebase's [Cloud Storage billing FAQ](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024).
+
+The app uses Firebase Authentication (email/password and optional Google) and Cloud Firestore only. It does not use AI services, Functions, App Hosting, phone/SMS sign-in, or a backend server. Firebase's web API configuration is public client configuration, not a secret; service-account credentials must never be placed in `VITE_*` variables.
+
+## Firebase Hosting deployment
+
+The repository's `.firebaserc` selects the existing project `egiye-7f736`. The expected project-ID Hosting URL is `https://egiye-7f736.web.app` (and its Firebase domain is `https://egiye-7f736.firebaseapp.com`); confirm the existing Hosting site in Firebase Console before publishing. Firebase stopped automatically creating a default Hosting site for new projects on October 15, 2026, so the site ID can only be confirmed with authenticated project access.
+
+Use Node.js 22 or later for the Firebase CLI and the production build. Install dependencies, build, and preview locally:
+
+```sh
+npm ci
+npm run build
+npm run preview
+```
+
+To verify the current Firestore rules locally, use Node.js 24.12 or later and install JDK 25 or later, then run:
+
+```sh
+npm run test:rules
+```
+
+The rules tests use the local Firestore Emulator and a demo project ID; they do not connect to or modify the production database. Firebase's current Firestore Emulator requires JDK 25 or later.
+
+After reviewing the generated build and confirming the Hosting site ID, authenticate the Firebase CLI for the existing project and deploy only Hosting:
+
+```sh
+firebase deploy --only hosting
+```
+
+This command publishes `dist/` to the Firebase-provided domain. It does not deploy Firestore rules or provision Functions, Cloud Storage, App Hosting, or other services. Keep deployment under Spark quotas to maintain the $0 budget.
 
 ## Routes
 
