@@ -44,7 +44,6 @@ export default function ExaminationsPage({ user, profile }) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [now, setNow] = useState(Date.now());
-  const [notificationsAllowed, setNotificationsAllowed] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
 
   useEffect(() => {
     let active = true;
@@ -80,32 +79,6 @@ export default function ExaminationsPage({ user, profile }) {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (!notificationsAllowed || typeof Notification === 'undefined') return undefined;
-    const firedKey = `egiye-exam-reminders-${user.uid}`;
-    const check = () => {
-      const current = Date.now();
-      let fired = {};
-      try { fired = JSON.parse(localStorage.getItem(firedKey) || '{}'); } catch { fired = {}; }
-      exams.filter((exam) => exam.reminderEnabled && !['completed', 'cancelled'].includes(exam.status)).forEach((exam) => {
-        const starts = new Date(`${exam.examDate}T${exam.examTime || '09:00'}:00`).getTime();
-        const reminderAt = starts - Number(exam.reminderMinutesBefore || 1440) * 60_000;
-        const key = `${exam.id}-${exam.examDate}-${exam.examTime || '09:00'}`;
-        if (Number.isFinite(starts) && current >= reminderAt && current <= starts && !fired[key]) {
-          try {
-            const remaining = Math.max(0, Math.ceil((starts - current) / 86_400_000));
-            new Notification(remaining ? `Examination in ${remaining} day${remaining === 1 ? '' : 's'}` : 'Examination coming up', { body: exam.title, tag: `exam-${key}` });
-            fired[key] = true;
-          } catch { /* Browser notifications can be unavailable in a private window. */ }
-        }
-      });
-      try { localStorage.setItem(firedKey, JSON.stringify(fired)); } catch { /* Notifications still work during this visit. */ }
-    };
-    check();
-    const timer = window.setInterval(check, 30_000);
-    return () => window.clearInterval(timer);
-  }, [exams, notificationsAllowed, user.uid]);
 
   const today = examDateKey(new Date(now));
   const allTopics = useMemo(() => Object.values(subjectDetails).flatMap((subject) => (subject.chapters || []).flatMap((chapter) => (chapter.topics || []).map((topic) => ({
@@ -159,12 +132,6 @@ export default function ExaminationsPage({ user, profile }) {
     catch (error) { setFeedback(error?.message || 'That change could not be saved.'); return null; }
     finally { setBusy(false); }
   };
-  const enableNotifications = async () => {
-    if (typeof Notification === 'undefined') { setFeedback('This browser does not support notifications.'); return; }
-    const permission = await Notification.requestPermission();
-    setNotificationsAllowed(permission === 'granted');
-    setFeedback(permission === 'granted' ? 'Examination reminders are enabled while Egiye is open.' : 'Browser permission was not granted. You can change it in browser settings.');
-  };
   const saveExamForm = (values) => run(async () => {
     const subject = subjects.find((item) => item.id === values.subjectId);
     return saveExam(user.uid, modal.value.id, { ...values, subjectName: subject?.name || values.subjectName || '', subjectColor: subject?.color || values.subjectColor || '#4f8060' });
@@ -184,7 +151,7 @@ export default function ExaminationsPage({ user, profile }) {
   const exportHistory = () => downloadCsv(results, exams);
 
   return <div className="exam-page">
-    <header className="exam-heading"><div><div className="eyebrow">DATES · PREPARATION · RESULTS</div><h1>Examinations</h1><p>Plan for exam dates, track the topics you prepare, and keep results grounded in saved marks.</p></div><div className="exam-heading-actions"><button className="exam-secondary" onClick={enableNotifications}><Bell size={15} /> {notificationsAllowed ? 'Reminders enabled' : 'Enable reminders'}</button><button className="exam-primary" onClick={() => setModal({ type: 'exam', value: emptyExam() })}><Plus size={15} /> New examination</button></div></header>
+    <header className="exam-heading"><div><div className="eyebrow">DATES · PREPARATION · RESULTS</div><h1>Examinations</h1><p>Plan for exam dates, track the topics you prepare, and keep results grounded in saved marks.</p></div><div className="exam-heading-actions"><a className="exam-secondary" href="#/settings?section=notifications"><Bell size={15} /> Notification settings</a><button className="exam-primary" onClick={() => setModal({ type: 'exam', value: emptyExam() })}><Plus size={15} /> New examination</button></div></header>
     {feedback && <div className="exam-feedback" role="status">{feedback}<button aria-label="Dismiss" onClick={() => setFeedback('')}><X size={15} /></button></div>}
     {loadError && <div className="exam-error"><strong>Some examination data is unavailable.</strong><span>{loadError}</span></div>}
 

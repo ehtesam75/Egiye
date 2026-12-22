@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword,
   onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail,
@@ -24,6 +24,11 @@ import { subscribeExamResults, subscribeExams, subscribeExamSyllabus } from './e
 import { sessionDurationsByDate, sessionTimerValue } from './sessionClock.js';
 import { isTaskCompleted, isTaskOpen, isTaskOverdue, taskStatus } from './taskProgress.js';
 import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
+import {
+  createNotificationFeed, defaultNotificationPreferences, getBrowserNotificationCandidates,
+  loadReadNotificationIds, saveReadNotificationIds,
+} from './notificationLogic.js';
+import { loadNotificationPreferences } from './settingsStore.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyPlannerPage = lazy(() => import('./PlannerPage.jsx'));
@@ -34,6 +39,7 @@ const LazyGoalsHabitsPage = lazy(() => import('./GoalsHabitsPage.jsx'));
 const LazyRevisionPage = lazy(() => import('./RevisionPage.jsx'));
 const LazyExaminationsPage = lazy(() => import('./ExaminationsPage.jsx'));
 const LazyResourcesPage = lazy(() => import('./ResourcesPage.jsx'));
+const LazySettingsPage = lazy(() => import('./SettingsPage.jsx'));
 
 function GoalsHabitsPage(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading goals and habits…</div>}><LazyGoalsHabitsPage {...props} /></Suspense>;
@@ -69,6 +75,10 @@ function ExaminationsPageRoute(props) {
 
 function ResourcesPageRoute(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your resources…</div>}><LazyResourcesPage {...props} /></Suspense>;
+}
+
+function SettingsPageRoute(props) {
+  return <Suspense fallback={<WorkspacePageLoading label="Loading your settings…" />}><LazySettingsPage {...props} /></Suspense>;
 }
 
 const sections = [
@@ -110,6 +120,8 @@ function App() {
   const [locationHash, setLocationHash] = useState(window.location.hash);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const noticeWrapRef = useRef(null);
+  const browserFiredRef = useRef({ uid: '', ids: new Set() });
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -118,6 +130,15 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [profileReady, setProfileReady] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [notificationPreferences, setNotificationPreferences] = useState({ ...defaultNotificationPreferences });
+  const [notificationPreferencesReady, setNotificationPreferencesReady] = useState(false);
+  const [notificationDataReady, setNotificationDataReady] = useState(false);
+  const [notificationPlans, setNotificationPlans] = useState([]);
+  const [notificationExams, setNotificationExams] = useState([]);
+  const [notificationNow, setNotificationNow] = useState(Date.now());
+  const [readNotificationIds, setReadNotificationIds] = useState(() => new Set());
+  const notificationItems = useMemo(() => createNotificationFeed({ plans: notificationPlans, exams: notificationExams, preferences: notificationPreferences, now: new Date(notificationNow) }), [notificationPlans, notificationExams, notificationPreferences, notificationNow]);
+  const unreadCount = notificationItems.reduce((count, item) => count + (readNotificationIds.has(item.id) ? 0 : 1), 0);
 
   useEffect(() => {
     const change = () => {
@@ -165,10 +186,83 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!user?.uid) {
+      setNotificationPreferences({ ...defaultNotificationPreferences });
+      setNotificationPreferencesReady(true);
+      setNotificationDataReady(true);
+      setNotificationPlans([]);
+      setNotificationExams([]);
+      setReadNotificationIds(new Set());
+      return undefined;
+    }
+    const uid = user.uid;
+    let active = true;
+    let stopPlans = () => {};
+    let stopExams = () => {};
+    setNotificationPreferences({ ...defaultNotificationPreferences });
+    setNotificationPreferencesReady(false);
+    setNotificationDataReady(false);
+    setNotificationPlans([]);
+    setNotificationExams([]);
+    setReadNotificationIds(loadReadNotificationIds(uid));
+    loadNotificationPreferences(uid).then((value) => {
+      if (active) setNotificationPreferences(value);
+    }).catch(() => {
+      if (active) setNotificationPreferences({ ...defaultNotificationPreferences });
+    }).finally(() => {
+      if (active) setNotificationPreferencesReady(true);
+    });
+    let plansReady = false;
+    let examsReady = false;
+    const markDataReady = () => { if (plansReady && examsReady && active) setNotificationDataReady(true); };
+    import('./studyPlanStore.js').then((planStore) => {
+      if (!active) return;
+      stopPlans = planStore.subscribeStudyPlans(uid, (items) => { if (active) { setNotificationPlans(items); plansReady = true; markDataReady(); } }, () => { plansReady = true; markDataReady(); });
+      stopExams = subscribeExams(uid, (items) => { if (active) { setNotificationExams(items); examsReady = true; markDataReady(); } }, () => { examsReady = true; markDataReady(); });
+    }).catch(() => setNotificationDataReady(true));
+    return () => { active = false; stopPlans(); stopExams(); };
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const timer = window.setInterval(() => setNotificationNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!noticeOpen) return undefined;
+    const onPointerDown = (event) => { if (!noticeWrapRef.current?.contains(event.target)) setNoticeOpen(false); };
+    const onKeyDown = (event) => { if (event.key === 'Escape') setNoticeOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+  }, [noticeOpen]);
+
+  useEffect(() => {
+    if (!user?.uid || !notificationPreferences.browserNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return undefined;
+    const fired = getBrowserFiredIds(browserFiredRef, user.uid);
+    const check = () => {
+      const current = new Date();
+      getBrowserNotificationCandidates({ plans: notificationPlans, exams: notificationExams, preferences: notificationPreferences, now: current }).forEach((item) => {
+        if (fired.has(item.id)) return;
+        try {
+          new Notification(item.title, { body: item.body, tag: `egiye-${item.id}` });
+          fired.add(item.id);
+          persistBrowserFiredIds(user.uid, fired);
+        } catch { /* In-app notifications remain available if the browser blocks a desktop alert. */ }
+      });
+    };
+    check();
+    const timer = window.setInterval(check, 30_000);
+    return () => window.clearInterval(timer);
+  }, [browserFiredRef, notificationExams, notificationPlans, notificationPreferences, user?.uid]);
+
+  useEffect(() => {
     if (!user?.uid) return undefined;
     let active = true;
     let currentSession = null;
     let notifiedSessionId = '';
+    const notifiedSessions = getBrowserFiredIds(browserFiredRef, user.uid);
     const originalTitle = document.title;
     let stopSession = () => {};
     import('./studySessionStore.js').then(({ subscribeCurrentStudySession }) => {
@@ -182,12 +276,16 @@ function App() {
       if (sessionTimerValue(currentSession, Date.now()) > 0) return;
       notifiedSessionId = currentSession.id;
       document.title = 'Countdown complete · Egiye';
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try { new Notification('Study duration complete', { body: 'Your countdown ended. You can continue studying or save this session.' }); } catch { /* Study Mode shows the in-app timer state. */ }
+      if (notificationPreferences.browserNotifications && notificationPreferences.studyReminders && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !notifiedSessions.has(`session:${currentSession.id}`)) {
+        try {
+          new Notification('Study duration complete', { body: 'Your countdown ended. You can continue studying or save this session.' });
+          notifiedSessions.add(`session:${currentSession.id}`);
+          persistBrowserFiredIds(user.uid, notifiedSessions);
+        } catch { /* Study Mode shows the in-app timer state. */ }
       }
     }, 1000);
     return () => { active = false; window.clearInterval(interval); stopSession(); if (document.title === 'Countdown complete · Egiye') document.title = originalTitle; };
-  }, [user?.uid]);
+  }, [browserFiredRef, notificationPreferences.browserNotifications, notificationPreferences.studyReminders, user?.uid]);
 
   const retryProfileLoad = async () => {
     if (!user || !auth) return;
@@ -332,6 +430,21 @@ function App() {
     return saved;
   };
 
+  const markNotificationRead = (id) => {
+    setReadNotificationIds((current) => {
+      const next = new Set(current);
+      next.add(id);
+      if (user?.uid) saveReadNotificationIds(user.uid, next);
+      return next;
+    });
+  };
+
+  const markAllNotificationsRead = () => {
+    const next = new Set(notificationItems.map((item) => item.id));
+    setReadNotificationIds(next);
+    if (user?.uid) saveReadNotificationIds(user.uid, next);
+  };
+
   const workspaceRoute = sections.some((section) => section.id === route);
   if ((!authReady || (user && !profileReady && route !== 'verify-email')) && route !== 'home') return <AuthLoading user={user} />;
   // Keep workspace content out of the render tree while the hash redirect runs.
@@ -368,11 +481,13 @@ function App() {
 
     <div className="main-frame">
       <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div className="crumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active.label}</strong></div></div>
-        <div className="topbar-right"><span className="top-date">{date}</span><div className="notice-wrap"><button className={`icon-button notification-button ${noticeOpen ? 'notice-active' : ''}`} aria-label="Notifications" aria-expanded={noticeOpen} onClick={() => setNoticeOpen(!noticeOpen)}><Bell size={19} /><i /></button>
-          {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
+        <div className="topbar-right"><span className="top-date">{date}</span><div className="notice-wrap" ref={noticeWrapRef}><button className={`icon-button notification-button ${noticeOpen ? 'notice-active' : ''}`} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={noticeOpen} aria-controls="notification-popover" onClick={() => setNoticeOpen(!noticeOpen)}><Bell size={19} />{unreadCount > 0 && <i aria-hidden="true" />}</button>
+          {noticeOpen && <div className="notice-popover" id="notification-popover" role="dialog" aria-label="Notifications"><div className="notice-heading"><div><strong>Notifications</strong><span>{unreadCount} unread</span></div>{unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead}>Mark all read</button>}</div>
+            {notificationItems.length ? <div className="notice-list">{notificationItems.map((item) => { const read = readNotificationIds.has(item.id); const Icon = item.kind === 'exam' ? GraduationCap : item.kind === 'deadline' ? Check : CalendarDays; return <a key={item.id} href={item.href} className={`notice-item ${read ? 'notice-read' : ''}`} onClick={() => markNotificationRead(item.id)}><span className={`notice-item-icon notice-${item.kind}`}><Icon size={15} /></span><span className="notice-item-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>{!read && <i aria-label="Unread" />}</a>; })}</div> : <div className="notice-empty"><span><Bell size={17} /></span><strong>{!notificationPreferencesReady || !notificationDataReady ? 'Loading notifications' : ['studyReminders', 'deadlineReminders', 'examReminders'].some((key) => notificationPreferences[key]) ? 'You’re all caught up' : 'Reminders are paused'}</strong><small>{!notificationPreferencesReady || !notificationDataReady ? 'Checking your saved reminders.' : ['studyReminders', 'deadlineReminders', 'examReminders'].some((key) => notificationPreferences[key]) ? 'Upcoming study activities, deadlines, and exams will appear here.' : 'Turn on the reminders you want in Settings.'}</small></div>}
+            <a className="notice-settings-link" href="#/settings?section=notifications">Manage notification settings <ArrowRight size={13} /></a></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : route === 'settings' ? <SettingsPageRoute user={user} profile={profile} notificationPreferences={notificationPreferences} preferencesReady={notificationPreferencesReady} onNotificationPreferencesChange={setNotificationPreferences} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
     </div>
   </div>;
 }
@@ -381,6 +496,22 @@ function readRoute() {
   const value = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
   if (value === 'habits') return 'goals';
   return value || 'home';
+}
+
+function getBrowserFiredIds(ref, uid) {
+  if (ref.current.uid === uid) return ref.current.ids;
+  const ids = new Set();
+  try {
+    const stored = JSON.parse(localStorage.getItem(`egiye-browser-alerts-${uid}`) || '[]');
+    if (Array.isArray(stored)) stored.forEach((item) => { if (typeof item === 'string') ids.add(item); });
+  } catch { /* Alerts remain deduplicated for this visit. */ }
+  ref.current = { uid, ids };
+  return ids;
+}
+
+function persistBrowserFiredIds(uid, ids) {
+  try { localStorage.setItem(`egiye-browser-alerts-${uid}`, JSON.stringify([...ids].slice(-300))); }
+  catch { /* The in-memory set still prevents repeats for this visit. */ }
 }
 
 function localDateKey(value) {
