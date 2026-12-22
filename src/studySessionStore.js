@@ -1,6 +1,6 @@
 import {
   Timestamp, collection, doc, getDocs, onSnapshot, runTransaction,
-  serverTimestamp, updateDoc,
+  query, serverTimestamp, updateDoc, where,
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { taskAchievement } from './taskProgress.js';
@@ -42,6 +42,32 @@ export function subscribeStudySessions(uid, onSessions, onError) {
   return onSnapshot(sessionCollection(uid), (snapshot) => {
     onSessions(snapshot.docs.map(fromSnapshot).sort((a, b) => Number(b.startedAtMs || 0) - Number(a.startedAtMs || 0)));
   }, onError);
+}
+
+export function subscribeStudySessionsInRange(uid, startMs, endMs, onSessions, onError) {
+  const sessions = sessionCollection(uid);
+  let startedSessions = new Map();
+  let endedSessions = new Map();
+  let startedReady = false;
+  let endedReady = false;
+  const emit = () => {
+    if (!startedReady || !endedReady) return;
+    const merged = new Map([...endedSessions, ...startedSessions]);
+    onSessions([...merged.values()].sort((a, b) => Number(b.startedAtMs || 0) - Number(a.startedAtMs || 0)));
+  };
+  const startedQuery = query(sessions, where('startedAtMs', '>=', startMs), where('startedAtMs', '<', endMs));
+  const endedQuery = query(sessions, where('endedAtMs', '>=', startMs), where('endedAtMs', '<', endMs));
+  const stopStarted = onSnapshot(startedQuery, (snapshot) => {
+    startedSessions = new Map(snapshot.docs.map((item) => [item.id, fromSnapshot(item)]));
+    startedReady = true;
+    emit();
+  }, onError);
+  const stopEnded = onSnapshot(endedQuery, (snapshot) => {
+    endedSessions = new Map(snapshot.docs.map((item) => [item.id, fromSnapshot(item)]));
+    endedReady = true;
+    emit();
+  }, onError);
+  return () => { stopStarted(); stopEnded(); };
 }
 
 export async function getStudySessions(uid) {

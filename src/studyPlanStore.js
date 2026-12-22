@@ -1,6 +1,6 @@
 import {
-  addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction,
-  serverTimestamp, updateDoc, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, runTransaction,
+  serverTimestamp, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { taskAchievement, taskStatuses, taskStatus, targetTypes } from './taskProgress.js';
@@ -27,6 +27,25 @@ export function subscribeStudyPlans(uid, onItems, onError) {
       return left.localeCompare(right);
     }));
   }, onError);
+}
+
+export async function getStudyPlanProgressHistoryInRange(uid, planIds, startMs, endMs) {
+  const uniqueIds = [...new Set(planIds)].filter(Boolean);
+  const records = [];
+  for (let start = 0; start < uniqueIds.length; start += 10) {
+    const batch = uniqueIds.slice(start, start + 10);
+    const results = await Promise.all(batch.map(async (planId) => {
+      const history = collection(planPath(uid, planId), 'progressHistory');
+      const snapshot = await getDocs(query(
+        history,
+        where('createdAt', '>=', Timestamp.fromMillis(startMs)),
+        where('createdAt', '<', Timestamp.fromMillis(endMs)),
+      ));
+      return snapshot.docs.map((item) => ({ id: item.id, planId, ...item.data() }));
+    }));
+    records.push(...results.flat());
+  }
+  return records.sort((a, b) => timestampMillis(a.createdAt) - timestampMillis(b.createdAt));
 }
 
 export async function createStudyPlans(uid, values, dates = [values.scheduledDate]) {

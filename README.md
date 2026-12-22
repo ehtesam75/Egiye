@@ -60,7 +60,7 @@ Open the local URL printed by Vite (usually `http://localhost:5173`).
 
 ## Dashboard data
 
-The dashboard uses the signed-in user's Firebase profile and onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, task counts for completed, remaining, partially completed, and overdue activities, overall task completion, recently completed activities, actual study time today, session count, weekly study time, recent study sessions, and the most studied subject after at least three completed subject-linked sessions. Planned time remains separate from actual session time. The subjects panel subscribes to the user's active Firestore subjects and shows topic completion, chapter/topic counts, and subjects needing attention; it does not fill these with sample performance data.
+The dashboard uses the signed-in user's Firebase profile and onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, task counts for completed, remaining, partially completed, and overdue activities, overall task completion, recently completed activities, actual study time today, session count, weekly study time and target progress, a comparison with the previous seven days, recent study sessions, and the most studied subject after at least three completed subject-linked sessions. Planned time remains separate from actual session time. The subjects panel subscribes to the user's active Firestore subjects and shows topic completion, chapter/topic counts, and subjects needing attention; it does not fill these with sample performance data.
 
 ## Subjects, chapters, and topics
 
@@ -91,6 +91,14 @@ Active and paused sessions are saved under `users/{uid}/studySessions/{sessionId
 Sessions can link an existing study-plan record and its subject, chapter, and topic. Finishing a linked session atomically saves the session and adds one duration/progress-history entry to the existing task. It does not automatically complete that task. Deleting the session reverses that session's additive task duration and quantity and removes only its linked progress-history entry; other task history remains. Independent sessions do not change task records. Session history supports date and subject filters, details, and confirmed deletion.
 
 The dashboard totals actual study time from saved session segments, split by local calendar day. Publish the current `firestore.rules` contents to enable session and active-pointer access. Both paths are owner-only.
+
+## Study analytics and reports
+
+The Analytics page calculates its summaries from the user's saved study plans, date-bounded task progress history, study sessions, subject trees, topic statuses, and onboarding daily target. It supports today, last 7, 30, and 90 days, custom dates, this-week-to-date, and this-month-to-date reports. Weekly and monthly shortcuts compare matching periods. Session and progress-history reads are bounded to the selected and comparison periods, with the current-session pointer included for live totals; no analytics collections or sample performance records are created.
+
+Planned time is the duration of non-cancelled calendar records on their saved local dates. Actual time is summed from session segments by local calendar day; breaks are excluded and recorded interruption deductions are applied. Task counts use the current saved task status for records due, scheduled, or completed in the selected period. Binary completion rate is shown separately from measurable target progress, and quantities remain grouped by their saved unit. Subject coverage follows the existing syllabus rule: Completed, Needs Revision, and Mastered count as covered, while mastery and revision remain separate counts. Focus, revision flags, and low-understanding ratings come from saved session summaries.
+
+Reports can be printed or exported as CSV with daily and subject totals. Topic status changes do not currently have their own history records, so the page reports current topic coverage and does not claim a topic-completion trend over time. Session, task, rating, and calendar trends use saved timestamps and local date keys.
 
 ## Production build
 
