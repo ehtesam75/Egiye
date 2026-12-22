@@ -1,6 +1,6 @@
 # Egiye
 
-Egiye is a responsive study management app with a public landing page, Firebase account access, saved onboarding, a personalised dashboard, subject and topic management, a Firestore-backed study planner, and task progress tracking. Timers and detailed analytics remain for later phases.
+Egiye is a responsive study management app with a public landing page, Firebase account access, saved onboarding, a personalised dashboard, subject and topic management, a Firestore-backed study planner, task progress tracking, and live study sessions.
 
 ## Firebase setup
 
@@ -30,9 +30,12 @@ users/{uid}/subjects/{subjectId}
 
 users/{uid}/studyPlans/{planId}
   progressHistory/{entryId}
+
+users/{uid}/studySessions/{sessionId}
+users/{uid}/studySessionState/current
 ```
 
-The rules check the signed-in UID at each level. Chapter access also requires the parent subject to exist; topic access requires its subject and chapter to exist. Study plan and nested progress-history reads and writes are scoped to the signed-in user's `users/{uid}/studyPlans` records. After editing rules, paste the full contents of `firestore.rules` into **Firestore → Rules** and publish them. Existing profile/onboarding access remains covered by the `users/{uid}` rule.
+The rules check the signed-in UID at each level. Chapter access also requires the parent subject to exist; topic access requires its subject and chapter to exist. Study plans, nested progress history, study sessions, and the active-session pointer are scoped to the signed-in user's records. After editing rules, paste the full contents of `firestore.rules` into **Firestore → Rules** and publish them. Existing profile/onboarding access remains covered by the `users/{uid}` rule.
 
 Email verification and password reset use Firebase's hosted action page and return to Egiye. The project domain must be authorised in Firebase.
 
@@ -57,7 +60,7 @@ Open the local URL printed by Vite (usually `http://localhost:5173`).
 
 ## Dashboard data
 
-The dashboard uses the signed-in user's Firebase profile and onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, task counts for completed, remaining, partially completed, and overdue activities, overall task completion, recently completed activities, today's planned study time, upcoming activities and deadlines, onboarding focus areas, and saved goals. It does not report study-session analytics. The subjects panel subscribes to the user's active Firestore subjects and shows topic completion, chapter/topic counts, and subjects needing attention; it does not fill these with sample performance data.
+The dashboard uses the signed-in user's Firebase profile and onboarding data from that user's `users/{uid}` Firestore document. It shows the student's learning context, task counts for completed, remaining, partially completed, and overdue activities, overall task completion, recently completed activities, actual study time today, session count, weekly study time, recent study sessions, and the most studied subject after at least three completed subject-linked sessions. Planned time remains separate from actual session time. The subjects panel subscribes to the user's active Firestore subjects and shows topic completion, chapter/topic counts, and subjects needing attention; it does not fill these with sample performance data.
 
 ## Subjects, chapters, and topics
 
@@ -78,6 +81,16 @@ My Tasks displays the same scheduled activity records alongside unscheduled task
 Tasks can measure a planned quantity and unit, target duration, or qualitative completion percentage. Scheduled activities without an explicit work target compare actual minutes with their planned calendar duration. Quantity and duration progress is added to cumulative totals for each update; qualitative percentages are saved as total snapshots. Quantity and duration achievement is actual divided by planned; qualitative achievement is the saved completion percentage divided by its target. Each is shown as a percentage capped at 100%. Remaining work is shown as zero after a target is met. A task is completed only when its saved status is Completed; passing its scheduled time does not complete it. Each progress update and status change is appended under `users/{uid}/studyPlans/{planId}/progressHistory/{entryId}`, preserving earlier records. Recurring activity occurrences each keep their own status and history. A linked topic can be opened from task details, and students can flag it for revision without marking the topic mastered.
 
 To enable task status and progress history, publish the current `firestore.rules` contents. The nested history rule is owner-only and requires its parent study-plan record to exist.
+
+## Study Mode and session tracking
+
+Study Mode provides a stopwatch, configurable countdown, and configurable Pomodoro timer. Stopwatch and countdown sessions can pause, resume, take short or long breaks, record interruptions, and finish with a summary. Pomodoro sessions use configurable study, short-break, long-break, and cycle lengths. Break time is stored separately and is excluded from actual study time. A distraction duration recorded during active study is subtracted from study time and kept in the interruption total.
+
+Active and paused sessions are saved under `users/{uid}/studySessions/{sessionId}` and referenced by the owner's `users/{uid}/studySessionState/current` document. The timer calculates elapsed time from saved phase timestamps and segments rather than incrementing a counter, so navigation and refresh do not reset it. The active-session pointer is checked in a transaction to prevent two active sessions for one user. Pomodoro phases catch up from their saved timestamps when the app is reopened.
+
+Sessions can link an existing study-plan record and its subject, chapter, and topic. Finishing a linked session atomically saves the session and adds one duration/progress-history entry to the existing task. It does not automatically complete that task. Deleting the session reverses that session's additive task duration and quantity and removes only its linked progress-history entry; other task history remains. Independent sessions do not change task records. Session history supports date and subject filters, details, and confirmed deletion.
+
+The dashboard totals actual study time from saved session segments, split by local calendar day. Publish the current `firestore.rules` contents to enable session and active-pointer access. Both paths are owner-only.
 
 ## Production build
 

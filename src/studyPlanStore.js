@@ -201,6 +201,7 @@ export async function recordTaskProgress(uid, planId, values) {
       taskStatus: nextStatus,
       status: nextStatus === 'Completed' ? 'completed' : 'pending',
       completedAt: nextStatus === 'Completed' ? serverTimestamp() : null,
+      lastProgressHistoryId: historyRef.id,
       updatedAt: serverTimestamp(),
     });
     transaction.set(historyRef, entry);

@@ -410,3 +410,74 @@
 @media (max-width: 760px) {
   .tasks-heading h1 { font-size: 1.75rem; }
 }
+
+/* Phase 09: study mode and session history hierarchy */
+.study-mode-eyebrow,
+.study-mode-heading p,
+.study-live-pill,
+.study-feedback,
+.study-load-error,
+.study-panel-heading p,
+.study-history-heading p,
+.study-form-field,
+.study-form>label,
+.study-form-row>label,
+.study-mode-picker strong,
+.study-mode-picker small,
+.study-timer-settings label,
+.study-timer-settings legend,
+.study-start-row p,
+.study-mode-tag,
+.study-countdown-finished,
+.study-timer-caption,
+.study-timer-subline,
+.study-progress>div,
+.study-progress>div>small,
+.study-cycle-readout,
+.study-control-button,
+.study-finish-button,
+.study-session-tools>label,
+.study-distraction-summary>span,
+.study-distraction-summary>small,
+.study-distraction-summary ul,
+.study-linked-task,
+.study-history-filters label,
+.study-history-filters input,
+.study-history-filters select,
+.study-history-filters button,
+.study-history-item-copy>small,
+.study-history-mode,
+.study-history-metrics,
+.study-history-details summary,
+.study-history-detail-copy p,
+.study-history-detail-copy>a,
+.study-history-empty>strong,
+.study-history-empty>p,
+.study-modal>header h2,
+.study-summary-duration span,
+.study-summary-context,
+.study-no-auto-complete,
+.study-modal-description,
+.study-dialog-actions>button {
+  font-size: var(--font-caption);
+}
+.study-mode-heading h1 { font-size: 2rem; }
+.study-panel-heading h2,
+.study-history-heading h2,
+.study-session-context h2 { font-size: var(--font-heading-sm); }
+.study-form-field input,
+.study-form-field select,
+.study-form input,
+.study-form select,
+.study-form textarea,
+.study-mode-picker strong { font-size: var(--font-small); }
+.study-history-item-copy>strong { font-size: var(--font-small); }
+.study-timer-face>strong { font-size: clamp(3.3rem, 9vw, 6.7rem); }
+.study-summary-duration strong { font-size: 1.25rem; }
+.dashboard-session-list strong { font-size: var(--font-small); }
+.dashboard-session-list small { font-size: var(--font-caption); }
+
+@media (max-width: 650px) {
+  .study-mode-heading h1 { font-size: 1.8rem; }
+  .study-timer-face>strong { font-size: clamp(3rem, 15vw, 5rem); }
+}
