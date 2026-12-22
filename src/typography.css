@@ -33,6 +33,13 @@
 .nav-link { min-height: 40px; height: auto; }
 .nav-caption { letter-spacing: .08em; }
 
+/* Keep long account details inside the sidebar profile row. */
+.profile-row { min-width: 0; }
+.profile-name { min-width: 0; overflow: hidden; }
+.profile-name>strong,
+.profile-name>small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-signout { flex: 0 0 28px; }
+
 /* Public landing page */
 .landing-nav nav>a:not(.landing-cta),
 .landing-cta,

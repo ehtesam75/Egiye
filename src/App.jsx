@@ -314,7 +314,7 @@ function App() {
         </a>)}
       </nav>
       <div className="sidebar-bottom"><div className="tip-card"><div className="tip-icon"><Sparkles size={15} /></div><strong>Small steps add up.</strong><p>A little progress each day goes a long way.</p><span className="tip-dots"><i /><i /><i /></span></div>
-        <div className="profile-row"><span className="avatar">{userInitials(user)}</span><span className="profile-name"><strong>{user?.displayName || user?.email || 'Student'}</strong><small>{user?.email || 'Student account'}</small></span><button className="profile-signout" aria-label="Log out" title="Log out" onClick={handleSignOut}><LogOut size={16} /></button></div>
+        <div className="profile-row"><span className="avatar">{userInitials(user)}</span><span className="profile-name"><strong title={user?.displayName || user?.email || 'Student'}>{user?.displayName || user?.email || 'Student'}</strong><small title={user?.email || 'Student account'}>{user?.email || 'Student account'}</small></span><button className="profile-signout" aria-label="Log out" title="Log out" onClick={handleSignOut}><LogOut size={16} /></button></div>
       </div>
     </aside>
 
