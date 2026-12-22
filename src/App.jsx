@@ -9,7 +9,7 @@ import {
   BookMarked, CalendarDays, Check, ChevronDown, CircleHelp, Clock3,
   Command, Compass, Eye, EyeOff, Flame, GraduationCap, Layers3, LayoutDashboard, LoaderCircle,
   LockKeyhole, LogOut, Mail, MailCheck, Menu, Plus,
-  RefreshCw, RotateCcw, Sparkles, Target, TrendingUp, X,
+  RefreshCw, Sparkles, Target, TrendingUp, X,
 } from 'lucide-react';
 import { auth, firebaseConfigured, googleProvider } from './firebase.js';
 import PlannerPage from './PlannerPage.jsx';
@@ -60,8 +60,7 @@ const sections = [
   { id: 'analytics', label: 'Analytics', icon: TrendingUp },
   { id: 'revision', label: 'Revision', icon: BookMarked },
   { id: 'examinations', label: 'Examinations', icon: GraduationCap },
-  { id: 'goals', label: 'Goals', icon: Target },
-  { id: 'habits', label: 'Habits', icon: RotateCcw },
+  { id: 'goals', label: 'Goals & habits', icon: Target },
   { id: 'resources', label: 'Resources', icon: Compass },
   { id: 'settings', label: 'Settings', icon: Command },
 ];
@@ -74,8 +73,7 @@ const descriptions = {
   analytics: ['Analytics', 'Look back at your study habits and see the progress you are building.'],
   revision: ['Revision', 'Bring important topics back at the right time and make learning stick.'],
   examinations: ['Examinations', 'Keep exam dates, preparation and milestones on your radar.'],
-  goals: ['Goals', 'Choose a direction, set meaningful milestones and celebrate steady progress.'],
-  habits: ['Habits', 'Build a study rhythm that fits your week and look back at your consistency.'],
+  goals: ['Goals & habits', 'Choose meaningful targets, build a study rhythm and track your progress.'],
   resources: ['Resources', 'Gather the notes, links and materials that support your learning.'],
   settings: ['Settings', 'Make Egiye feel like your own space for learning.'],
 };
@@ -344,8 +342,7 @@ function App() {
           <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{id === 'tasks' && <span className="nav-count">4</span>}
         </a>)}
       </nav>
-      <div className="sidebar-bottom"><div className="tip-card"><div className="tip-icon"><Sparkles size={15} /></div><strong>Small steps add up.</strong><p>A little progress each day goes a long way.</p><span className="tip-dots"><i /><i /><i /></span></div>
-        <div className="profile-row"><span className="avatar">{userInitials(user)}</span><span className="profile-name"><strong title={user?.displayName || user?.email || 'Student'}>{user?.displayName || user?.email || 'Student'}</strong><small title={user?.email || 'Student account'}>{user?.email || 'Student account'}</small></span><button className="profile-signout" aria-label="Log out" title="Log out" onClick={handleSignOut}><LogOut size={16} /></button></div>
+      <div className="sidebar-bottom"><div className="profile-row"><span className="avatar">{userInitials(user)}</span><span className="profile-name"><strong title={user?.displayName || user?.email || 'Student'}>{user?.displayName || user?.email || 'Student'}</strong><small title={user?.email || 'Student account'}>{user?.email || 'Student account'}</small></span><button className="profile-signout" aria-label="Log out" title="Log out" onClick={handleSignOut}><LogOut size={16} /></button></div>
       </div>
     </aside>
 
@@ -355,13 +352,14 @@ function App() {
           {noticeOpen && <div className="notice-popover"><div className="notice-title">Notifications <span>0 new</span></div><div className="notice-empty"><span><Bell size={17} /></span><strong>You’re all caught up</strong><small>New updates will appear here.</small></div></div>}</div>
           <a href="#/settings" className="top-profile"><span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} /></a></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' || route === 'habits' ? <GoalsHabitsPage user={user} initialTab={route === 'habits' ? 'habits' : 'goals'} /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
+      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPage user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePage user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your analytics…</div>}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPage user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} action={route === 'settings' ? { href: '#/onboarding?edit=1', label: 'Update study preferences' } : undefined} />}</main>
     </div>
   </div>;
 }
 
 function readRoute() {
   const value = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  if (value === 'habits') return 'goals';
   return value || 'home';
 }
 
@@ -472,7 +470,6 @@ function LandingPage() {
     { id: 'feature-revision', icon: BookMarked, title: 'Revision Management', text: 'Keep important topics in rotation so revision has a place in your plan.' },
     { id: 'feature-exams', icon: GraduationCap, title: 'Examination Tracking', text: 'Keep upcoming exams and preparation milestones visible as dates approach.' },
     { id: 'feature-goals', icon: Target, title: 'Personal Goals', text: 'Set clear study targets and use small milestones to stay pointed forward.' },
-    { id: 'feature-ai', icon: Sparkles, title: 'AI Study Recommendations', text: 'Future personalised suggestions can help you decide what to focus on next.' },
   ];
   const navTo = (event, id) => {
     event.preventDefault();
@@ -542,7 +539,7 @@ function LandingPage() {
     <footer className="public-footer">
       <div className="footer-main"><div className="footer-brand-column"><Logo /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Better. Learn Better. Move Forward.</span></div>
         <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}{linkTo('about','About')}</div>
-        <div className="footer-link-column"><strong>Features</strong>{linkTo('feature-planner','Study Planner')}{linkTo('feature-subjects','Subjects & Topics')}{linkTo('feature-tasks','Task Tracking')}{linkTo('feature-timer','Focus Timer')}{linkTo('feature-analytics','Study Analytics')}{linkTo('feature-revision','Revision Management')}{linkTo('feature-exams','Examinations')}{linkTo('feature-goals','Personal Goals')}{linkTo('feature-ai','AI Recommendations')}</div>
+        <div className="footer-link-column"><strong>Features</strong>{linkTo('feature-planner','Study Planner')}{linkTo('feature-subjects','Subjects & Topics')}{linkTo('feature-tasks','Task Tracking')}{linkTo('feature-timer','Focus Timer')}{linkTo('feature-analytics','Study Analytics')}{linkTo('feature-revision','Revision Management')}{linkTo('feature-exams','Examinations')}{linkTo('feature-goals','Personal Goals')}</div>
         <div className="footer-link-column footer-contact" id="contact"><strong>Contact</strong><span>Contact details coming soon.</span><a href="#/login">Login</a><a href="#/register">Get Started Free</a></div>
       </div>
       <div className="footer-legal-notes"><p id="privacy">Privacy Policy placeholder: details will be published before account access is available.</p><p id="terms">Terms of Service placeholder: terms will be published before account access is available.</p><div><a href="#privacy" onClick={(event) => navTo(event,'privacy')}>Privacy Policy</a><a href="#terms" onClick={(event) => navTo(event,'terms')}>Terms of Service</a><span>© {new Date().getFullYear()} Egiye</span></div></div>
