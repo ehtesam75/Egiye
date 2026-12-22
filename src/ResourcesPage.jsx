@@ -20,6 +20,8 @@ const canAccessResourceFile = (item) => isSupabaseFileResource(item) && resource
 
 export default function ResourcesPage({ user, subjectId = '', chapterId = '', topicId = '', action = '', folderId = '' }) {
   const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+  const requestedView = ['all', 'resources', 'notes'].includes(params.get('view')) ? params.get('view') : '';
+  const requestedFolderId = params.get('folder') || folderId || '';
   const [resources, setResources] = useState([]);
   const [folders, setFolders] = useState([]);
   const [notes, setNotes] = useState([]);
@@ -29,7 +31,7 @@ export default function ResourcesPage({ user, subjectId = '', chapterId = '', to
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [tab, setTab] = useState(() => action === 'create-note' ? 'notes' : folderId ? 'resources' : ['all', 'resources', 'notes'].includes(params.get('view')) ? params.get('view') : 'all');
+  const [tab, setTab] = useState(() => action === 'create-note' ? 'notes' : requestedView || (requestedFolderId ? 'resources' : 'all'));
   const [selectedFolder, setSelectedFolder] = useState(folderId || 'all');
   const [resourceFilter, setResourceFilter] = useState('all');
   const [noteFilter, setNoteFilter] = useState('all');
@@ -40,13 +42,25 @@ export default function ResourcesPage({ user, subjectId = '', chapterId = '', to
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const fileInput = useRef(null);
-  const handledAction = useRef(false);
+  const handledAction = useRef('');
+
+  useEffect(() => {
+    setTab(action === 'create-note' ? 'notes' : requestedView || (requestedFolderId ? 'resources' : 'all'));
+  }, [action, requestedFolderId, requestedView]);
+
+  useEffect(() => {
+    setSelectedFolder(requestedFolderId || 'all');
+  }, [requestedFolderId]);
 
   useEffect(() => {
     let active = true;
     let stops = [];
-    let loaded = 0;
-    const loadedOne = () => { loaded += 1; if (active && loaded >= 4) { setReady(true); setError(''); } };
+    const loadedSources = new Set();
+    const loadedOne = (source) => {
+      if (!active) return;
+      loadedSources.add(source);
+      if (loadedSources.size === 4) setReady(true);
+    };
     const onError = (loadError) => {
       if (!active) return;
       setError(loadError?.code === 'permission-denied' ? 'Publish the resource, folder and note Firestore rules before using this workspace.' : loadError?.message || 'Some resource data could not be loaded.');
@@ -55,10 +69,10 @@ export default function ResourcesPage({ user, subjectId = '', chapterId = '', to
     Promise.all([import('./resourcesStore.js'), import('./subjectStore.js')]).then(([store, subjectStore]) => {
       if (!active) return;
       stops = [
-        store.subscribeResources(user.uid, (items) => { if (active) setResources(items); loadedOne(); }, onError),
-        store.subscribeFolders(user.uid, (items) => { if (active) setFolders(items); loadedOne(); }, onError),
-        store.subscribeNotes(user.uid, (items) => { if (active) setNotes(items); loadedOne(); }, onError),
-        subjectStore.subscribeSubjects(user.uid, (items) => { if (active) setSubjects(items); loadedOne(); }, onError),
+        store.subscribeResources(user.uid, (items) => { if (active) setResources(items); loadedOne('resources'); }, onError),
+        store.subscribeFolders(user.uid, (items) => { if (active) setFolders(items); loadedOne('folders'); }, onError),
+        store.subscribeNotes(user.uid, (items) => { if (active) setNotes(items); loadedOne('notes'); }, onError),
+        subjectStore.subscribeSubjects(user.uid, (items) => { if (active) setSubjects(items); loadedOne('subjects'); }, onError),
       ];
     }).catch(onError);
     return () => { active = false; stops.forEach((stop) => stop()); };
@@ -75,8 +89,14 @@ export default function ResourcesPage({ user, subjectId = '', chapterId = '', to
   }, [subjects, user.uid]);
 
   useEffect(() => {
-    if (action !== 'create-note' || handledAction.current || !ready || !subjectDetailsReady) return;
-    handledAction.current = true;
+    if (action !== 'create-note') {
+      handledAction.current = '';
+      return;
+    }
+    if (!ready || !subjectDetailsReady) return;
+    const actionKey = JSON.stringify([subjectId, chapterId, topicId]);
+    if (handledAction.current === actionKey) return;
+    handledAction.current = actionKey;
     const subject = subjects.find((item) => item.id === subjectId);
     const detail = subjectDetails[subjectId];
     const chapter = detail?.chapters?.find((item) => item.id === chapterId);
@@ -90,11 +110,11 @@ export default function ResourcesPage({ user, subjectId = '', chapterId = '', to
   const folderTrail = useMemo(() => getFolderTrail(folders, selectedFolder), [folders, selectedFolder]);
   const needle = search.trim().toLocaleLowerCase();
   const matchedResources = useMemo(() => resources.filter((item) => {
-    const haystack = `${item.name} ${item.originalFileName || ''} ${item.description || ''} ${item.subjectName || ''} ${item.chapterName || ''} ${item.topicName || ''} ${(item.tags || []).join(' ')} ${item.extension || ''} ${item.mimeType || ''}`.toLocaleLowerCase();
+    const haystack = `${item.name} ${item.originalFileName || ''} ${item.description || ''} ${item.subjectName || ''} ${item.chapterName || ''} ${item.topicName || ''} ${tagList(item.tags).join(' ')} ${item.extension || ''} ${item.mimeType || ''}`.toLocaleLowerCase();
     return !needle || haystack.includes(needle);
   }), [needle, resources]);
   const matchedNotes = useMemo(() => notes.filter((item) => {
-    const haystack = `${item.title} ${item.description || ''} ${item.content || ''} ${item.subjectName || ''} ${item.chapterName || ''} ${item.topicName || ''} ${(item.tags || []).join(' ')}`.toLocaleLowerCase();
+    const haystack = `${item.title} ${item.description || ''} ${item.content || ''} ${item.subjectName || ''} ${item.chapterName || ''} ${item.topicName || ''} ${tagList(item.tags).join(' ')}`.toLocaleLowerCase();
     return !needle || haystack.includes(needle);
   }), [needle, notes]);
   const hasContextFilter = Boolean(subjectId || chapterId || topicId);
@@ -168,7 +188,10 @@ export default function ResourcesPage({ user, subjectId = '', chapterId = '', to
   };
   const deleteFolderAction = (folder) => {
     if (!window.confirm(`Delete the empty folder “${folder.name}”?`)) return;
-    run(() => deleteFolder(user.uid, folder.id), 'Folder deleted.');
+    run(async () => {
+      await deleteFolder(user.uid, folder.id);
+      if (selectedFolder === folder.id) setSelectedFolder(folder.parentId || 'all');
+    }, 'Folder deleted.');
   };
   const exportMetadata = () => {
     const backup = {
@@ -213,15 +236,17 @@ function ResourceCard({ item, folderName, onOpen, onDownload, onEdit, onDelete, 
   const storedFileUnavailable = item.type === 'file' && (!isSupabaseFileResource(item) || !resourceStorageAvailable());
   const fileCanBeDownloaded = canAccessResourceFile(item);
   const fileAccessTitle = !isSupabaseFileResource(item) ? legacyResourceUnavailableMessage : item.storageStatus && item.storageStatus !== 'ready' ? 'This file operation is pending; retry deletion to clean it up.' : resourceStorageAvailable() ? 'Download file' : resourceStorageUnavailableMessage;
-  return <article className={`resource-card ${compact ? 'compact' : ''}`}><div className="resource-card-main"><button className="resource-file-mark" onClick={onOpen} aria-label={`Open ${item.name}`}><Icon size={19} /></button><div className="resource-card-copy"><button className="resource-card-title" onClick={onOpen}>{item.name}</button><small>{item.type === 'link' ? 'External link' : `${(item.extension || extensionOf(item.name)).toUpperCase()} · ${formatBytes(item.fileSize)}`}{folderName ? ` · ${folderName}` : ''}</small>{(item.subjectName || item.topicName) && <small>{[item.subjectName, item.chapterName, item.topicName].filter(Boolean).join(' · ')}</small>}{item.storageStatus && item.storageStatus !== 'ready' && <small>File operation: {item.storageStatus.replaceAll('_', ' ')}</small>}</div><button className={`resource-icon-button ${item.bookmarked ? 'active' : ''}`} aria-label={item.bookmarked ? 'Remove bookmark' : 'Bookmark resource'} title={item.bookmarked ? 'Remove bookmark' : 'Bookmark resource'} onClick={onBookmark}><Bookmark size={15} fill={item.bookmarked ? 'currentColor' : 'none'} /></button></div>{item.description && <p className="resource-card-description">{item.description}</p>}{item.tags?.length > 0 && <div className="resource-tag-row">{item.tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>}<div className="resource-card-footer"><span><Clock3 size={12} /> Added {formatRelative(item.uploadedAt)}</span><div>{item.type === 'link' ? <button onClick={onOpen}><ExternalLink size={13} /> Open</button> : <button onClick={onDownload} disabled={!fileCanBeDownloaded} title={fileAccessTitle}><ArrowDownToLine size={13} /> Download</button>}{!compact && <><button onClick={onEdit}><Pencil size={13} /> Edit</button><button className="danger" onClick={onDelete} aria-label={`Delete ${item.name}`} disabled={storedFileUnavailable} title={storedFileUnavailable ? legacyResourceUnavailableMessage : `Delete ${item.name}`}><Trash2 size={13} /></button></>}</div></div></article>;
+  const tags = tagList(item.tags);
+  return <article className={`resource-card ${compact ? 'compact' : ''}`}><div className="resource-card-main"><button className="resource-file-mark" onClick={onOpen} aria-label={`Open ${item.name}`}><Icon size={19} /></button><div className="resource-card-copy"><button className="resource-card-title" onClick={onOpen}>{item.name}</button><small>{item.type === 'link' ? 'External link' : `${(item.extension || extensionOf(item.name)).toUpperCase()} · ${formatBytes(item.fileSize)}`}{folderName ? ` · ${folderName}` : ''}</small>{(item.subjectName || item.topicName) && <small>{[item.subjectName, item.chapterName, item.topicName].filter(Boolean).join(' · ')}</small>}{item.storageStatus && item.storageStatus !== 'ready' && <small>File operation: {item.storageStatus.replaceAll('_', ' ')}</small>}</div><button className={`resource-icon-button ${item.bookmarked ? 'active' : ''}`} aria-label={item.bookmarked ? 'Remove bookmark' : 'Bookmark resource'} title={item.bookmarked ? 'Remove bookmark' : 'Bookmark resource'} onClick={onBookmark}><Bookmark size={15} fill={item.bookmarked ? 'currentColor' : 'none'} /></button></div>{item.description && <p className="resource-card-description">{item.description}</p>}{tags.length > 0 && <div className="resource-tag-row">{tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>}<div className="resource-card-footer"><span><Clock3 size={12} /> Added {formatRelative(item.uploadedAt)}</span><div>{item.type === 'link' ? <button onClick={onOpen}><ExternalLink size={13} /> Open</button> : <button onClick={onDownload} disabled={!fileCanBeDownloaded} title={fileAccessTitle}><ArrowDownToLine size={13} /> Download</button>}{!compact && <><button onClick={onEdit}><Pencil size={13} /> Edit</button><button className="danger" onClick={onDelete} aria-label={`Delete ${item.name}`} disabled={storedFileUnavailable} title={storedFileUnavailable ? legacyResourceUnavailableMessage : `Delete ${item.name}`}><Trash2 size={13} /></button></>}</div></div></article>;
 }
 
 function NoteCard({ note, folderName, onOpen, onBookmark, onPin, compact = false }) {
-  return <article className={`resource-note-card ${compact ? 'compact' : ''}`}><div className="resource-note-card-head"><span><FileText size={17} /></span><div><button onClick={onOpen}>{note.title || 'Untitled note'}</button><small>Edited {formatRelative(note.updatedAt)}{folderName ? ` · ${folderName}` : ''}</small></div><div className="resource-note-markers">{note.pinned && <Pin size={14} title="Pinned" />}{note.bookmarked && <Bookmark size={14} title="Bookmarked" fill="currentColor" />}</div></div>{note.description && <p>{note.description}</p>}<div className="resource-note-context">{[note.subjectName, note.chapterName, note.topicName].filter(Boolean).join(' · ') || 'No subject or topic selected'}</div>{note.tags?.length > 0 && <div className="resource-tag-row">{note.tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>}<div className="resource-note-card-footer"><span>{note.content?.trim() ? `${note.content.trim().split(/\s+/).length} words` : 'Empty note'}</span><div><button className={note.pinned ? 'active' : ''} title={note.pinned ? 'Unpin note' : 'Pin note'} aria-label={note.pinned ? 'Unpin note' : 'Pin note'} onClick={onPin}><Pin size={14} /></button><button className={note.bookmarked ? 'active' : ''} title={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} aria-label={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} onClick={onBookmark}><Bookmark size={14} /></button><button onClick={onOpen}><Pencil size={13} /> Open</button></div></div></article>;
+  const tags = tagList(note.tags);
+  return <article className={`resource-note-card ${compact ? 'compact' : ''}`}><div className="resource-note-card-head"><span><FileText size={17} /></span><div><button onClick={onOpen}>{note.title || 'Untitled note'}</button><small>Edited {formatRelative(note.updatedAt)}{folderName ? ` · ${folderName}` : ''}</small></div><div className="resource-note-markers">{note.pinned && <Pin size={14} title="Pinned" />}{note.bookmarked && <Bookmark size={14} title="Bookmarked" fill="currentColor" />}</div></div>{note.description && <p>{note.description}</p>}<div className="resource-note-context">{[note.subjectName, note.chapterName, note.topicName].filter(Boolean).join(' · ') || 'No subject or topic selected'}</div>{tags.length > 0 && <div className="resource-tag-row">{tags.slice(0, 4).map((tag) => <span key={tag}>{tag}</span>)}</div>}<div className="resource-note-card-footer"><span>{note.content?.trim() ? `${note.content.trim().split(/\s+/).length} words` : 'Empty note'}</span><div><button className={note.pinned ? 'active' : ''} title={note.pinned ? 'Unpin note' : 'Pin note'} aria-label={note.pinned ? 'Unpin note' : 'Pin note'} onClick={onPin}><Pin size={14} /></button><button className={note.bookmarked ? 'active' : ''} title={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} aria-label={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} onClick={onBookmark}><Bookmark size={14} /></button><button onClick={onOpen}><Pencil size={13} /> Open</button></div></div></article>;
 }
 
 function NotesView({ notes, folders, filter, setFilter, onCreate, onEdit, onDelete, onBookmark, onPin }) {
-  return <section className="resource-notes-view"><div className="resource-section-head"><div><h2>Your notes</h2><p>Autosaved drafts and recently edited notes. Export any note as Markdown.</p></div><button className="resource-primary" onClick={onCreate}><Plus size={15} /> New note</button></div><div className="resource-filter-pills">{[['all', 'All notes'], ['pinned', 'Pinned'], ['bookmarks', 'Bookmarked'], ['recent', 'Recently edited']].map(([id, label]) => <button key={id} className={filter === id ? 'active' : ''} onClick={() => setFilter(id)}>{label}</button>)}</div>{notes.length ? <div className="resource-note-grid">{notes.map((note) => <article className="resource-note-card" key={note.id}><div className="resource-note-card-head"><span><FileText size={17} /></span><div><button onClick={() => onEdit(note)}>{note.title || 'Untitled note'}</button><small>Edited {formatRelative(note.updatedAt)}{folders[note.folderId] ? ` · ${folders[note.folderId]}` : ''}</small></div><div className="resource-note-markers">{note.pinned && <Pin size={14} title="Pinned" />}{note.bookmarked && <Bookmark size={14} title="Bookmarked" fill="currentColor" />}</div></div>{note.description && <p>{note.description}</p>}<div className="resource-note-context">{[note.subjectName, note.chapterName, note.topicName].filter(Boolean).join(' · ') || 'No subject or topic selected'}</div>{note.tags?.length > 0 && <div className="resource-tag-row">{note.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}<div className="resource-note-card-footer"><span>{note.content?.trim() ? `${note.content.trim().split(/\s+/).length} words` : 'Empty note'}</span><div><button className={note.pinned ? 'active' : ''} title={note.pinned ? 'Unpin note' : 'Pin note'} aria-label={note.pinned ? 'Unpin note' : 'Pin note'} onClick={() => onPin(note)}><Pin size={14} /></button><button className={note.bookmarked ? 'active' : ''} title={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} aria-label={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} onClick={() => onBookmark(note)}><Bookmark size={14} /></button><button onClick={() => onEdit(note)}><Pencil size={13} /> Edit</button><button className="danger" onClick={() => onDelete(note)} aria-label={`Delete note ${note.title}`}><Trash2 size={13} /></button></div></div></article>)}</div> : <div className="resource-empty"><span><FileText size={22} /></span><h3>{filter === 'all' ? 'Start a study note' : 'No notes in this view'}</h3><p>{filter === 'all' ? 'Write a lecture summary, connect it to a topic and add tags to find it again.' : 'Try another filter or add a note that fits this view.'}</p>{filter === 'all' && <button className="resource-primary" onClick={onCreate}><Plus size={14} /> Create a note</button>}</div>}</section>;
+  return <section className="resource-notes-view"><div className="resource-section-head"><div><h2>Your notes</h2><p>Autosaved drafts and recently edited notes. Export any note as Markdown.</p></div><button className="resource-primary" onClick={onCreate}><Plus size={15} /> New note</button></div><div className="resource-filter-pills">{[['all', 'All notes'], ['pinned', 'Pinned'], ['bookmarks', 'Bookmarked'], ['recent', 'Recently edited']].map(([id, label]) => <button key={id} className={filter === id ? 'active' : ''} onClick={() => setFilter(id)}>{label}</button>)}</div>{notes.length ? <div className="resource-note-grid">{notes.map((note) => { const tags = tagList(note.tags); return <article className="resource-note-card" key={note.id}><div className="resource-note-card-head"><span><FileText size={17} /></span><div><button onClick={() => onEdit(note)}>{note.title || 'Untitled note'}</button><small>Edited {formatRelative(note.updatedAt)}{folders[note.folderId] ? ` · ${folders[note.folderId]}` : ''}</small></div><div className="resource-note-markers">{note.pinned && <Pin size={14} title="Pinned" />}{note.bookmarked && <Bookmark size={14} title="Bookmarked" fill="currentColor" />}</div></div>{note.description && <p>{note.description}</p>}<div className="resource-note-context">{[note.subjectName, note.chapterName, note.topicName].filter(Boolean).join(' · ') || 'No subject or topic selected'}</div>{tags.length > 0 && <div className="resource-tag-row">{tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}<div className="resource-note-card-footer"><span>{note.content?.trim() ? `${note.content.trim().split(/\s+/).length} words` : 'Empty note'}</span><div><button className={note.pinned ? 'active' : ''} title={note.pinned ? 'Unpin note' : 'Pin note'} aria-label={note.pinned ? 'Unpin note' : 'Pin note'} onClick={() => onPin(note)}><Pin size={14} /></button><button className={note.bookmarked ? 'active' : ''} title={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} aria-label={note.bookmarked ? 'Remove bookmark' : 'Bookmark note'} onClick={() => onBookmark(note)}><Bookmark size={14} /></button><button onClick={() => onEdit(note)}><Pencil size={13} /> Edit</button><button className="danger" onClick={() => onDelete(note)} aria-label={`Delete note ${note.title}`}><Trash2 size={13} /></button></div></div></article>; })}</div> : <div className="resource-empty"><span><FileText size={22} /></span><h3>{filter === 'all' ? 'Start a study note' : 'No notes in this view'}</h3><p>{filter === 'all' ? 'Write a lecture summary, connect it to a topic and add tags to find it again.' : 'Try another filter or add a note that fits this view.'}</p>{filter === 'all' && <button className="resource-primary" onClick={onCreate}><Plus size={14} /> Create a note</button>}</div>}</section>;
 }
 
 function ResourcesEmpty({ searching, folder, onUpload, onNote }) {
@@ -283,7 +308,8 @@ function NoteEditor({ uid, initial, folders, subjects, topicOptions, busy, onClo
   const set = (key, next) => { setValue((current) => { const valueNext = { ...current, [key]: next }; return valueNext; }); setSaveState('Unsaved changes'); };
   const updateContext = (key, next) => {
     const map = { subjectId: ['subjectName', subjects.find((item) => item.id === next)?.name || ''], chapterId: ['chapterName', chapters.find((item) => item.id === next)?.name || ''], topicId: ['topicName', currentTopics.find((item) => item.id === next)?.name || ''] };
-    setValue((current) => ({ ...current, [key]: next, ...(map[key] ? { [map[key][0]]: map[key][1] } : {}), ...(key === 'subjectId' ? { chapterId: '', chapterName: '', topicId: '', topicName: '', subjectName: map[key][1] } : {}), ...(key === 'chapterId' ? { topicId: '', topicName: '', chapterName: map[key][1] } : {}) }));
+    const selectedTopic = key === 'topicId' ? currentTopics.find((item) => item.id === next) : null;
+    setValue((current) => ({ ...current, [key]: next, ...(map[key] ? { [map[key][0]]: map[key][1] } : {}), ...(selectedTopic ? { chapterId: selectedTopic.chapterId, chapterName: selectedTopic.chapterName } : {}), ...(key === 'subjectId' ? { chapterId: '', chapterName: '', topicId: '', topicName: '', subjectName: map[key][1] } : {}), ...(key === 'chapterId' ? { topicId: '', topicName: '', chapterName: map[key][1] } : {}) }));
     setSaveState('Unsaved changes');
   };
   useEffect(() => {
@@ -295,7 +321,8 @@ function NoteEditor({ uid, initial, folders, subjects, topicOptions, busy, onClo
   useEffect(() => {
     const signature = JSON.stringify(value);
     if (signature === savedSignatureRef.current) return undefined;
-    if (!value.title.trim() && !value.content.trim() && !value.description.trim() && !String(value.tags || '').trim()) return undefined;
+    const hasDraftData = Boolean(value.title.trim() || value.content.trim() || value.description.trim() || String(value.tags || '').trim() || value.folderId || value.subjectId || value.chapterId || value.topicId || value.bookmarked || value.pinned);
+    if (!initial.id && !hasDraftData) return undefined;
     setSaveState('Saving…');
     const timer = window.setTimeout(() => {
       queueRef.current = queueRef.current.catch(() => {}).then(async () => {
@@ -310,7 +337,7 @@ function NoteEditor({ uid, initial, folders, subjects, topicOptions, busy, onClo
       }).catch(() => setSaveState('Saved locally · waiting to sync'));
     }, 850);
     return () => window.clearTimeout(timer);
-  }, [draftKey, value]);
+  }, [draftKey, initial.id, value]);
   const insertMarkdown = (kind) => {
     const input = bodyRef.current;
     if (!input) return;
@@ -381,7 +408,8 @@ function formatRelative(value) { const stamp = timestampMillis(value); if (!stam
 function exportTimestamp(value) { const stamp = timestampMillis(value); return stamp ? new Date(stamp).toISOString() : ''; }
 function safeFilename(value) { return String(value || 'egiye-note').trim().replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').slice(0, 120) || 'egiye-note'; }
 function downloadTextFile(name, content, type) { const url = URL.createObjectURL(new Blob([content], { type })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 5000); }
-function noteAsMarkdown(note) { return `# ${note.title || 'Untitled note'}\n\n${note.description ? `${note.description}\n\n` : ''}${note.subjectName ? `Subject: ${note.subjectName}${note.chapterName ? ` · ${note.chapterName}` : ''}${note.topicName ? ` · ${note.topicName}` : ''}\n\n` : ''}${note.tags?.length ? `Tags: ${note.tags.join(', ')}\n\n` : ''}${note.content || ''}\n`; }
+function tagList(value) { return (Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []).map((tag) => String(tag).trim()).filter(Boolean); }
+function noteAsMarkdown(note) { const tags = tagList(note.tags); return `# ${note.title || 'Untitled note'}\n\n${note.description ? `${note.description}\n\n` : ''}${note.subjectName ? `Subject: ${note.subjectName}${note.chapterName ? ` · ${note.chapterName}` : ''}${note.topicName ? ` · ${note.topicName}` : ''}\n\n` : ''}${tags.length ? `Tags: ${tags.join(', ')}\n\n` : ''}${note.content || ''}\n`; }
 function escapeHtml(value) { return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
 function inlineMarkdown(value) {
   const tokens = [];
