@@ -408,7 +408,7 @@ body { font-size: var(--font-body); line-height: 1.5; }
 .task-detail-copy h3,
 .task-history h3 { font-size: var(--font-large); }
 .tasks-heading h1 { font-size: 2rem; }
-.tasks-summary-card strong { font-size: 1.375rem; }
+.tasks-summary-card strong { font-size: 1.25rem; }
 .task-modal>header h2 { font-size: var(--font-heading-sm); }
 .dashboard-task-progress>div>span,
 .dashboard-task-progress>small,
@@ -487,6 +487,19 @@ body { font-size: var(--font-body); line-height: 1.5; }
 .study-summary-duration strong { font-size: 1.25rem; }
 .dashboard-session-list strong { font-size: var(--font-small); }
 .dashboard-session-list small { font-size: var(--font-caption); }
+
+/* Keep secondary headings below the main page and hero titles. */
+.feature-intro h2,
+.showcase-copy h2,
+.why-copy h2 {
+  font-size: clamp(2.125rem, 3.3vw, 2.75rem);
+}
+.closing-banner h2,
+.public-final-cta h2 {
+  font-size: clamp(1.9375rem, 3.1vw, 2.375rem);
+}
+.auth-heading h1,
+.placeholder-content h1 { font-size: 2rem; }
 
 @media (max-width: 650px) {
   .study-mode-heading h1 { font-size: 1.8rem; }

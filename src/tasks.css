@@ -13,7 +13,7 @@
 .tasks-summary-card>span{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:7px;background:#edf3ec;color:#5b8061}
 .tasks-summary-card>div{display:grid;gap:4px;min-width:0}
 .tasks-summary-card small{color:#78857b;font-size:var(--font-caption);line-height:1.35}
-.tasks-summary-card strong{color:#34483a;font:400 1.35rem/1.1 var(--serif)}
+.tasks-summary-card strong{color:#34483a;font:400 1.25rem/1.1 var(--serif)}
 .tasks-summary-card p{margin:1px 0 0;color:#98a096;font-size: var(--font-small);line-height:1.35}
 .tasks-browser{min-width:0;padding:18px}
 .tasks-browser-heading,.tasks-section-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
