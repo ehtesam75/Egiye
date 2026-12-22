@@ -323,6 +323,8 @@ function cleanPlan(values) {
     chapterName: values.chapterName || '',
     topicId: values.topicId || '',
     topicName: values.topicName || '',
+    examId: String(values.examId || ''),
+    examTitle: String(values.examTitle || '').slice(0, 140),
     scheduledDate: values.scheduledDate,
     startTime: values.startTime,
     endTime: values.endTime,

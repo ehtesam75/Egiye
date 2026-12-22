@@ -19,7 +19,7 @@ const templates = [
   { title: 'Complete a syllabus before an examination', category: 'Examination preparation', measurement: 'topics', targetValue: 20, unit: 'topics', description: 'Choose a subject and track completed topics before your deadline.' },
 ];
 
-const emptyGoal = () => ({ title: '', description: '', category: categories[0], priority: 'Medium', deadline: '', measurement: 'manual', period: 'total', targetValue: 10, unit: 'items', subjectId: '', subjectName: '', topicId: '', topicName: '', remindersEnabled: false, reminderTime: '09:00' });
+const emptyGoal = () => ({ title: '', description: '', category: categories[0], priority: 'Medium', deadline: '', measurement: 'manual', period: 'total', targetValue: 10, unit: 'items', subjectId: '', subjectName: '', topicId: '', topicName: '', examId: '', examName: '', remindersEnabled: false, reminderTime: '09:00' });
 const emptyHabit = () => ({ name: '', description: '', category: 'Study', frequency: 'daily', days: [0, 1, 2, 3, 4], targetPerWeek: 5, targetType: 'duration', targetDurationMinutes: 30, targetQuantity: 1, targetUnit: 'session', startDate: dateKey(), endDate: '', reminderTime: '18:00', remindersEnabled: false, subjectId: '', subjectName: '' });
 
 export default function GoalsHabitsPage({ user, initialTab = 'goals' }) {
@@ -30,6 +30,9 @@ export default function GoalsHabitsPage({ user, initialTab = 'goals' }) {
   const [tasks, setTasks] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [revisionRecords, setRevisionRecords] = useState([]);
+  const [exams, setExams] = useState([]);
+  const [examResults, setExamResults] = useState([]);
+  const [examSyllabus, setExamSyllabus] = useState([]);
   const [topicStatuses, setTopicStatuses] = useState({});
   const [progressHistory, setProgressHistory] = useState({});
   const [loading, setLoading] = useState(true);
@@ -48,11 +51,11 @@ export default function GoalsHabitsPage({ user, initialTab = 'goals' }) {
   useEffect(() => {
     let active = true;
     let stops = [];
-    Promise.all([import('./goalsHabitsStore.js'), import('./subjectStore.js'), import('./studyPlanStore.js'), import('./studySessionStore.js'), import('./revisionStore.js')]).then(([store, subjectStore, planStore, sessionStore, revisionStore]) => {
+    Promise.all([import('./goalsHabitsStore.js'), import('./subjectStore.js'), import('./studyPlanStore.js'), import('./studySessionStore.js'), import('./revisionStore.js'), import('./examStore.js')]).then(([store, subjectStore, planStore, sessionStore, revisionStore, examStore]) => {
       if (!active) return;
       const onError = () => { if (active) { setLoadError('Some learning records could not be loaded. Check your connection and Firestore rules.'); setLoading(false); } };
       let ready = 0;
-      const loaded = () => { ready += 1; if (active && ready >= 7) { setLoading(false); setLoadError(''); } };
+      const loaded = () => { ready += 1; if (active && ready >= 10) { setLoading(false); setLoadError(''); } };
       stops = [
         store.subscribeGoals(user.uid, (items) => { if (active) setGoals(items); loaded(); }, onError),
         store.subscribeHabits(user.uid, (items) => { if (active) setHabits(items); loaded(); }, onError),
@@ -61,6 +64,9 @@ export default function GoalsHabitsPage({ user, initialTab = 'goals' }) {
         planStore.subscribeStudyPlans(user.uid, (items) => { if (active) setTasks(items); loaded(); }, onError),
         sessionStore.subscribeStudySessions(user.uid, (items) => { if (active) setSessions(items); loaded(); }, onError),
         revisionStore.subscribeRevisionRecords(user.uid, (items) => { if (active) setRevisionRecords(items); loaded(); }, onError),
+        examStore.subscribeExams(user.uid, (items) => { if (active) setExams(items); loaded(); }, onError),
+        examStore.subscribeExamResults(user.uid, (items) => { if (active) setExamResults(items); loaded(); }, onError),
+        examStore.subscribeExamSyllabus(user.uid, (items) => { if (active) setExamSyllabus(items); loaded(); }, onError),
       ];
     }).catch(() => { if (active) { setLoadError('Goals and habits are temporarily unavailable.'); setLoading(false); } });
     return () => { active = false; stops.forEach((stop) => stop()); };
@@ -123,7 +129,7 @@ export default function GoalsHabitsPage({ user, initialTab = 'goals' }) {
     return () => window.clearInterval(interval);
   }, [goals, habits, records, user.uid]);
 
-  const data = useMemo(() => ({ sessions, tasks, subjects, topicStatuses, revisionRecords }), [sessions, tasks, subjects, topicStatuses, revisionRecords]);
+  const data = useMemo(() => ({ sessions, tasks, subjects, topicStatuses, revisionRecords, exams, examResults, examSyllabus }), [sessions, tasks, subjects, topicStatuses, revisionRecords, exams, examResults, examSyllabus]);
   const today = dateKey();
   const activeGoals = goals.filter((goal) => goal.status === 'active');
   const completeGoals = goals.filter((goal) => goal.status === 'completed');
@@ -197,7 +203,7 @@ export default function GoalsHabitsPage({ user, initialTab = 'goals' }) {
     {!loading && tab === 'review' && <WeeklyReview goals={goals} habits={habits} records={records} sessions={sessions} tasks={tasks} data={data} />}
     {!loading && tab === 'history' && <AchievementHistory goals={goals} habits={habits} records={records} progressHistory={progressHistory} />}
 
-    {modal?.type === 'goal' && <GoalForm uid={user.uid} initial={modal.value} subjects={subjects} busy={saving} onClose={() => setModal(null)} onSave={(values) => runAction(() => import('./goalsHabitsStore.js').then((store) => store.saveGoal(user.uid, modal.value.id, values)), modal.value.id ? 'Goal updated.' : 'Goal created.')} />}
+    {modal?.type === 'goal' && <GoalForm uid={user.uid} initial={modal.value} subjects={subjects} exams={exams} busy={saving} onClose={() => setModal(null)} onSave={(values) => runAction(() => import('./goalsHabitsStore.js').then((store) => store.saveGoal(user.uid, modal.value.id, values)), modal.value.id ? 'Goal updated.' : 'Goal created.')} />}
     {modal?.type === 'habit' && <HabitForm initial={modal.value} subjects={subjects} busy={saving} onClose={() => setModal(null)} onSave={(values) => runAction(() => import('./goalsHabitsStore.js').then((store) => store.saveHabit(user.uid, modal.value.id, values)), modal.value.id ? 'Habit updated.' : 'Habit created.')} />}
     {modal?.type === 'progress' && <ProgressModal goal={modal.goal} value={modal.value} setValue={(value) => setModal({ ...modal, value })} busy={saving} onClose={() => setModal(null)} onSave={() => runAction(() => import('./goalsHabitsStore.js').then((store) => store.setManualGoalProgress(user.uid, modal.goal, modal.value)), 'Goal progress saved.')} />}
     {modal?.type === 'milestone' && <MilestoneModal goal={modal.goal} value={modal.value} busy={saving} onClose={() => setModal(null)} onSave={(value) => runAction(() => import('./goalsHabitsStore.js').then((store) => store.saveMilestone(user.uid, modal.goal.id, value)), 'Milestone saved.')} />}
@@ -315,7 +321,7 @@ function AchievementHistory({ goals, habits, records, progressHistory }) {
   return <><div className="gh-section-heading"><div><h2>Achievement history</h2><p>A record of completed goals, milestone changes, habit days, and saved progress updates.</p></div></div><div className="gh-history-layout"><section className="gh-history-list">{list.length ? list.map((item, index) => <article key={`${item.label}-${item.title}-${index}`}><span><Check size={15} /></span><div><strong>{item.title}</strong><small>{item.label} · {item.detail}</small></div><time>{item.date ? formatDate(item.date) : 'Saved'}</time></article>) : <Empty icon={History} title="Your achievements will gather here" text="Completed goals, milestones, and habit records stay available for you to look back on." />}</section><aside className="gh-history-side"><span><Flame size={19} /></span><h3>Streak highlights</h3>{historyHabits.size ? [...historyHabits.values()].map((habit) => { const streak = habitStreak(habit, records); const saved = records.filter((record) => record.habitId === habit.id).reduce((best, record) => Math.max(best, Number(record.longestStreak || 0)), 0); return <div key={habit.id}><strong>{habit.name}</strong><small>{streak.current} current · longest streak</small><b>{Math.max(streak.longest, saved)} {Math.max(streak.longest, saved) === 1 ? 'occurrence' : 'occurrences'}</b></div>; }) : <p>Start a habit to build a streak history at your own pace.</p>}</aside></div></>;
 }
 
-function GoalForm({ uid, initial, subjects, busy, onClose, onSave }) {
+function GoalForm({ uid, initial, subjects, exams, busy, onClose, onSave }) {
   const [value, setValue] = useState({ ...emptyGoal(), ...initial });
   const [topics, setTopics] = useState([]);
   useEffect(() => {
@@ -334,8 +340,34 @@ function GoalForm({ uid, initial, subjects, busy, onClose, onSave }) {
     if (Number(value.revisionBaseline || 0) !== baseline) setValue((current) => ({ ...current, revisionBaseline: baseline }));
   }, [initial.id, initial.revisionBaseline, initial.subjectId, subjects, value.measurement, value.revisionBaseline, value.subjectId]);
   const set = (key, next) => setValue((current) => ({ ...current, [key]: next }));
-  const measure = (next) => { const units = { studyTime: 'hours', topics: 'topics', tasks: 'tasks', revision: 'topics', manual: value.unit || 'items', milestones: 'milestones' }; setValue((current) => ({ ...current, measurement: next, unit: units[next], revisionBaseline: next === 'revision' ? subjects.filter((subject) => subject.status !== 'archived' && (!current.subjectId || subject.id === current.subjectId)).reduce((sum, subject) => sum + Number(subject.revisionTopicCount || 0), 0) : current.revisionBaseline, targetValue: next === 'studyTime' ? 10 : next === 'milestones' ? 1 : next === 'topics' && current.topicId ? 1 : current.targetValue || 10 })); };
-  return <Modal title={initial.id ? 'Edit goal' : 'Create a goal'} onClose={onClose}><form className="gh-form" onSubmit={(event) => { event.preventDefault(); onSave(value); }}><label>Goal title<input required maxLength="120" value={value.title} onChange={(event) => set('title', event.target.value)} placeholder="What would you like to achieve?" /></label><label>Description<textarea maxLength="1200" value={value.description} onChange={(event) => set('description', event.target.value)} placeholder="Add a little context or break it down." /></label><div className="gh-form-row"><label>Category<select value={value.category} onChange={(event) => set('category', event.target.value)}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label>Priority<select value={value.priority} onChange={(event) => set('priority', event.target.value)}>{['Low', 'Medium', 'High'].map((item) => <option key={item}>{item}</option>)}</select></label></div><div className="gh-form-row"><label>Progress tracking<select value={value.measurement} onChange={(event) => measure(event.target.value)}><option value="studyTime">Study time from sessions</option><option value="topics">Completed topics</option><option value="tasks">Completed tasks</option><option value="revision">Topic revision completions</option><option value="manual">Manual updates</option><option value="milestones">Milestones</option></select></label><label>Target<input type="number" min="1" step="any" value={value.targetValue} onChange={(event) => set('targetValue', event.target.value)} /></label></div>{value.measurement === 'studyTime' && <label>Study-time period<select value={value.period || 'total'} onChange={(event) => set('period', event.target.value)}><option value="daily">Per day</option><option value="weekly">Per week</option><option value="monthly">Per month</option><option value="total">Since start date</option></select></label>}{value.measurement === 'manual' && <label>Target unit<input value={value.unit} onChange={(event) => set('unit', event.target.value)} placeholder="chapters, sessions, pages…" /></label>}{['studyTime', 'topics', 'tasks', 'revision'].includes(value.measurement) && <div className="gh-form-row"><label>Subject<select value={value.subjectId || ''} onChange={(event) => { const subject = subjects.find((item) => item.id === event.target.value); setValue((current) => ({ ...current, subjectId: event.target.value, subjectName: subject?.name || '', topicId: '', topicName: '' })); }}><option value="">All subjects</option>{subjects.filter((item) => item.status !== 'archived').map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</select></label><label>Topic (optional)<select value={value.topicId || ''} onChange={(event) => { const topic = topics.find((item) => item.id === event.target.value); setValue((current) => ({ ...current, topicId: event.target.value, topicName: topic?.label || '', targetValue: topic ? 1 : current.targetValue, unit: topic ? 'topic' : current.unit })); }}><option value="">All topics for this subject</option>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.label}</option>)}</select></label></div>}<div className="gh-form-row"><label>Start date<input type="date" value={value.startDate || dateKey()} onChange={(event) => set('startDate', event.target.value)} /></label><label>Deadline<input type="date" value={value.deadline || ''} onChange={(event) => set('deadline', event.target.value)} /></label></div><div className="gh-reminder-fields"><label className="gh-checkbox-label"><input type="checkbox" checked={Boolean(value.remindersEnabled)} onChange={(event) => set('remindersEnabled', event.target.checked)} /> Remind me about this deadline</label>{value.remindersEnabled && <label>Reminder time<input type="time" value={value.reminderTime || '09:00'} onChange={(event) => set('reminderTime', event.target.value)} /><small>Browser alerts run while Egiye is open on this device.</small></label>}</div><div className="gh-modal-actions"><button type="button" className="gh-secondary" onClick={onClose}>Cancel</button><button type="submit" className="gh-primary" disabled={busy}>{busy ? 'Saving…' : initial.id ? 'Save changes' : 'Create goal'}</button></div></form></Modal>;
+  const measure = (next) => {
+    const units = { studyTime: 'hours', topics: 'topics', tasks: 'tasks', revision: 'topics', examPreparation: '%', examResult: '%', manual: value.unit || 'items', milestones: 'milestones' };
+    const examMeasure = ['examPreparation', 'examResult'].includes(next);
+    setValue((current) => ({ ...current, measurement: next, unit: units[next], category: examMeasure ? 'Examination preparation' : current.category,
+      revisionBaseline: next === 'revision' ? subjects.filter((subject) => subject.status !== 'archived' && (!current.subjectId || subject.id === current.subjectId)).reduce((sum, subject) => sum + Number(subject.revisionTopicCount || 0), 0) : current.revisionBaseline,
+      targetValue: next === 'studyTime' ? 10 : next === 'milestones' ? 1 : next === 'examPreparation' ? 100 : next === 'examResult' ? 85 : next === 'topics' && current.topicId ? 1 : current.targetValue || 10,
+      subjectId: examMeasure ? '' : current.subjectId, subjectName: examMeasure ? '' : current.subjectName, topicId: examMeasure ? '' : current.topicId, topicName: examMeasure ? '' : current.topicName,
+      examId: examMeasure ? current.examId : '', examName: examMeasure ? current.examName : '',
+    }));
+  };
+  const examMeasure = ['examPreparation', 'examResult'].includes(value.measurement);
+  const chooseExam = (id) => {
+    const exam = exams.find((item) => item.id === id);
+    setValue((current) => ({ ...current, examId: id, examName: exam?.title || '', deadline: current.deadline || exam?.examDate || '' }));
+  };
+  return <Modal title={initial.id ? 'Edit goal' : 'Create a goal'} onClose={onClose}><form className="gh-form" onSubmit={(event) => { event.preventDefault(); onSave(value); }}>
+    <label>Goal title<input required maxLength="120" value={value.title} onChange={(event) => set('title', event.target.value)} placeholder="What would you like to achieve?" /></label>
+    <label>Description<textarea maxLength="1200" value={value.description} onChange={(event) => set('description', event.target.value)} placeholder="Add a little context or break it down." /></label>
+    <div className="gh-form-row"><label>Category<select value={value.category} onChange={(event) => set('category', event.target.value)}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label><label>Priority<select value={value.priority} onChange={(event) => set('priority', event.target.value)}>{['Low', 'Medium', 'High'].map((item) => <option key={item}>{item}</option>)}</select></label></div>
+    <div className="gh-form-row"><label>Progress tracking<select value={value.measurement} onChange={(event) => measure(event.target.value)}><option value="studyTime">Study time from sessions</option><option value="topics">Completed topics</option><option value="tasks">Completed tasks</option><option value="revision">Topic revision completions</option><option value="examPreparation">Exam syllabus preparation</option><option value="examResult">Examination result</option><option value="manual">Manual updates</option><option value="milestones">Milestones</option></select></label><label>Target ({examMeasure ? '%' : value.unit || 'items'})<input type="number" min="1" max={examMeasure ? 100 : undefined} step="any" value={value.targetValue} onChange={(event) => set('targetValue', event.target.value)} /></label></div>
+    {examMeasure && <label>Examination<select required value={value.examId || ''} onChange={(event) => chooseExam(event.target.value)}><option value="">Choose an examination</option>{exams.filter((exam) => exam.status !== 'cancelled').map((exam) => <option key={exam.id} value={exam.id}>{exam.title} · {exam.subjectName || 'No subject'} · {exam.examDate}</option>)}</select><small>{value.measurement === 'examPreparation' ? 'Progress follows this examination’s linked syllabus topics.' : 'Progress follows the percentage saved with this examination result.'}</small></label>}
+    {value.measurement === 'studyTime' && <label>Study-time period<select value={value.period || 'total'} onChange={(event) => set('period', event.target.value)}><option value="daily">Per day</option><option value="weekly">Per week</option><option value="monthly">Per month</option><option value="total">Since start date</option></select></label>}
+    {value.measurement === 'manual' && <label>Target unit<input value={value.unit} onChange={(event) => set('unit', event.target.value)} placeholder="chapters, sessions, pages…" /></label>}
+    {['studyTime', 'topics', 'tasks', 'revision'].includes(value.measurement) && <div className="gh-form-row"><label>Subject<select value={value.subjectId || ''} onChange={(event) => { const subject = subjects.find((item) => item.id === event.target.value); setValue((current) => ({ ...current, subjectId: event.target.value, subjectName: subject?.name || '', topicId: '', topicName: '' })); }}><option value="">All subjects</option>{subjects.filter((item) => item.status !== 'archived').map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</select></label><label>Topic (optional)<select value={value.topicId || ''} onChange={(event) => { const topic = topics.find((item) => item.id === event.target.value); setValue((current) => ({ ...current, topicId: event.target.value, topicName: topic?.label || '', targetValue: topic ? 1 : current.targetValue, unit: topic ? 'topic' : current.unit })); }}><option value="">All topics for this subject</option>{topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.label}</option>)}</select></label></div>}
+    <div className="gh-form-row"><label>Start date<input type="date" value={value.startDate || dateKey()} onChange={(event) => set('startDate', event.target.value)} /></label><label>Deadline<input type="date" value={value.deadline || ''} onChange={(event) => set('deadline', event.target.value)} /></label></div>
+    <div className="gh-reminder-fields"><label className="gh-checkbox-label"><input type="checkbox" checked={Boolean(value.remindersEnabled)} onChange={(event) => set('remindersEnabled', event.target.checked)} /> Remind me about this deadline</label>{value.remindersEnabled && <label>Reminder time<input type="time" value={value.reminderTime || '09:00'} onChange={(event) => set('reminderTime', event.target.value)} /><small>Browser alerts run while Egiye is open on this device.</small></label>}</div>
+    <div className="gh-modal-actions"><button type="button" className="gh-secondary" onClick={onClose}>Cancel</button><button type="submit" className="gh-primary" disabled={busy || (examMeasure && !value.examId)}>{busy ? 'Saving…' : initial.id ? 'Save changes' : 'Create goal'}</button></div>
+  </form></Modal>;
 }
 
 function HabitForm({ initial, subjects, busy, onClose, onSave }) {

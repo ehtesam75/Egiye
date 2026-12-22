@@ -19,8 +19,11 @@ const dayPeriods = [
 
 export default function PlannerPage({ user, profile }) {
   const revisionParams = new URLSearchParams(window.location.hash.split('?')[1] || '');
+  const examPrefill = revisionParams.get('exam') === '1';
+  const revisionPrefill = revisionParams.get('revision') === '1';
   const revisionDate = revisionParams.get('date') || localDateKey(new Date());
   const revisionTopicName = revisionParams.get('topicName') || 'topic';
+  const examDate = revisionParams.get('date') || revisionDate;
   const [plans, setPlans] = useState([]);
   const [plansReady, setPlansReady] = useState(false);
   const [planError, setPlanError] = useState('');
@@ -28,10 +31,10 @@ export default function PlannerPage({ user, profile }) {
   const [subjectDetails, setSubjectDetails] = useState({});
   const [subjectError, setSubjectError] = useState('');
   const [view, setView] = useState('week');
-  const [selectedDate, setSelectedDate] = useState(() => revisionParams.get('revision') === '1' ? revisionDate : localDateKey(new Date()));
-  const [editor, setEditor] = useState(() => revisionParams.get('revision') === '1' ? {
+  const [selectedDate, setSelectedDate] = useState(() => revisionPrefill || examPrefill ? revisionDate : localDateKey(new Date()));
+  const [editor, setEditor] = useState(() => revisionPrefill || examPrefill ? {
     mode: 'create', date: revisionDate, recurrence: null,
-    suggestion: { title: revisionParams.get('title') || `Revise ${revisionTopicName}`, subjectId: revisionParams.get('subject') || '', chapterId: revisionParams.get('chapter') || '', topicId: revisionParams.get('topic') || '', scheduledDate: revisionDate },
+    suggestion: { title: revisionParams.get('title') || `Revise ${revisionTopicName}`, subjectId: revisionParams.get('subject') || '', chapterId: revisionParams.get('chapter') || '', topicId: revisionParams.get('topic') || '', scheduledDate: revisionDate, deadline: examPrefill ? examDate : '', examId: examPrefill ? revisionParams.get('examId') || '' : '', examTitle: examPrefill ? revisionParams.get('examTitle') || '' : '' },
   } : null);
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -268,10 +271,13 @@ function UpcomingDeadlinesCard({ deadlines, onSelect, className = '' }) {
 
 function ActivityEditor({ editor, subjects, subjectDetails, saving, onClose, onSave }) {
   const initial = editor.plan || editor.suggestion || {};
+  const initialStart = initial.startTime || (Number(initial.durationMinutes || 0) > 480 ? '09:00' : '16:00');
+  const initialDuration = Math.min(720, Math.max(15, Number(initial.durationMinutes || 45)));
   const [values, setValues] = useState(() => ({
     title: initial.title || '', description: initial.description || '', subjectId: initial.subjectId || '', chapterId: initial.chapterId || '', topicId: initial.topicId || '',
-    scheduledDate: editor.date || initial.scheduledDate || localDateKey(new Date()), startTime: initial.startTime || '16:00', endTime: initial.endTime || '16:45',
+    scheduledDate: editor.date || initial.scheduledDate || localDateKey(new Date()), startTime: initialStart, endTime: initial.endTime || addMinutes(initialStart, initialDuration),
     priority: initial.priority || 'Medium', deadline: initial.deadline || '', notes: initial.notes || '',
+    examId: initial.examId || '', examTitle: initial.examTitle || '',
   }));
   const [recurrence, setRecurrence] = useState('none');
   const [repeatUntil, setRepeatUntil] = useState(() => localDateKey(addDays(parseDate(editor.date || localDateKey(new Date())), 28)));
@@ -327,6 +333,7 @@ function ActivityEditor({ editor, subjects, subjectDetails, saving, onClose, onS
   return <Dialog title={editor.mode === 'edit' ? 'Edit study activity' : 'Create study activity'} onClose={saving ? () => {} : onClose} className="planner-editor-dialog">
     <form className="planner-form" onSubmit={(event) => { event.preventDefault(); submit(false); }}>
       <label>Activity title <span>*</span><input maxLength="120" required autoFocus value={values.title} onChange={(event) => update('title', event.target.value)} placeholder="For example, Review quadratic equations" /></label>
+      {values.examId && <p className="planner-field-hint">Preparation for <a href={`#/examinations?exam=${encodeURIComponent(values.examId)}`}>{values.examTitle || 'linked examination'}</a></p>}
       <label>Description <small>Optional</small><textarea rows="2" maxLength="1200" value={values.description} onChange={(event) => update('description', event.target.value)} placeholder="What do you want to work on?" /></label>
       <div className="planner-form-row"><label>Subject <small>Optional</small><select value={values.subjectId} onChange={(event) => update('subjectId', event.target.value)}><option value="">General study activity</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label><label>Chapter <small>Optional</small><select value={values.chapterId} onChange={(event) => update('chapterId', event.target.value)} disabled={!values.subjectId}><option value="">Choose a chapter</option>{chapters.map((chapter) => <option value={chapter.id} key={chapter.id}>{chapter.name}</option>)}</select></label></div>
       <label>Topic <small>Optional</small><select value={values.topicId} onChange={(event) => chooseTopic(event.target.value)} disabled={!values.chapterId}><option value="">Choose a topic</option>{topics.map((topic) => <option value={topic.id} key={topic.id}>{topic.name}{topic.status === 'Completed' || topic.status === 'Mastered' ? ' · complete' : ''}</option>)}</select></label>
@@ -348,7 +355,7 @@ function ActivityDetails({ plan, busy, onClose, onEdit, onDelete, onStatus }) {
   const status = taskStatus(plan);
   return <Dialog title="Study activity" onClose={onClose} className="planner-detail-dialog"><div className="planner-detail">
     <div className="planner-detail-title"><span style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><div><div className={`planner-priority priority-${String(plan.priority || 'Medium').toLowerCase()}`}>{plan.priority || 'Medium'} priority</div><h2>{plan.title}</h2><p>{plan.subjectName ? `${plan.subjectName}${plan.chapterName ? ` · ${plan.chapterName}` : ''}${plan.topicName ? ` · ${plan.topicName}` : ''}` : 'General study activity'}</p></div></div>
-    <dl><div><dt>Scheduled</dt><dd>{formatDate(plan.scheduledDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</dd></div><div><dt>Time</dt><dd>{formatTime(plan.startTime)} – {formatTime(plan.endTime)} ({formatDuration(plan.durationMinutes)})</dd></div><div><dt>Status</dt><dd><span className={`planner-status-pill ${isTaskCompleted(plan) ? 'status-completed' : ''}`}>{isPast(plan) ? `${status} · past due` : status}</span></dd></div>{plan.deadline && <div><dt>Deadline</dt><dd>{formatDate(plan.deadline, { month: 'long', day: 'numeric', year: 'numeric' })}</dd></div>}{plan.timeZone && <div><dt>Time zone</dt><dd>{plan.timeZone}</dd></div>}</dl>
+    <dl><div><dt>Scheduled</dt><dd>{formatDate(plan.scheduledDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</dd></div><div><dt>Time</dt><dd>{formatTime(plan.startTime)} – {formatTime(plan.endTime)} ({formatDuration(plan.durationMinutes)})</dd></div><div><dt>Status</dt><dd><span className={`planner-status-pill ${isTaskCompleted(plan) ? 'status-completed' : ''}`}>{isPast(plan) ? `${status} · past due` : status}</span></dd></div>{plan.deadline && <div><dt>Deadline</dt><dd>{formatDate(plan.deadline, { month: 'long', day: 'numeric', year: 'numeric' })}</dd></div>}{plan.examId && <div><dt>Exam preparation</dt><dd><a href={`#/examinations?exam=${encodeURIComponent(plan.examId)}`}>{plan.examTitle || 'Open linked examination'}</a></dd></div>}{plan.timeZone && <div><dt>Time zone</dt><dd>{plan.timeZone}</dd></div>}</dl>
     {plan.description && <section><h3>Description</h3><p>{plan.description}</p></section>}{plan.notes && <section><h3>Notes</h3><p>{plan.notes}</p></section>}{plan.recurrence && <p className="planner-recurring-note"><Repeat2 size={15} /> Recurs {plan.recurrence.frequency === 'daily' ? 'daily' : 'weekly'} through {formatDate(plan.recurrence.until, { month: 'long', day: 'numeric', year: 'numeric' })}. This occurrence can be edited independently.</p>}
     {plan.subjectId && <a className="planner-related-link" href={`#/subjects?subject=${encodeURIComponent(plan.subjectId)}${plan.chapterId ? `&chapter=${encodeURIComponent(plan.chapterId)}` : ''}${plan.topicId ? `&topic=${encodeURIComponent(plan.topicId)}` : ''}`}><BookOpen size={15} /> Open related topic</a>}
     <div className="planner-detail-actions"><button onClick={onDelete} disabled={busy} className="planner-delete-button"><Trash2 size={15} /> Delete</button><button onClick={onEdit} disabled={busy}><Pencil size={15} /> Edit</button><button className="planner-primary" onClick={onStatus} disabled={busy}>{isTaskCompleted(plan) ? 'Move to pending' : 'Mark complete'}</button></div>

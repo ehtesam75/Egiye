@@ -40,6 +40,22 @@ service cloud.firestore {
         allow read, write: if isOwner(userId);
       }
 
+      match /exams/{examId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /examResults/{resultId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /examSyllabus/{syllabusId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /examSettings/{settingsId} {
+        allow read, write: if isOwner(userId);
+      }
+
       match /flashcardDecks/{deckId} {
         allow read, write: if isOwner(userId);
       }

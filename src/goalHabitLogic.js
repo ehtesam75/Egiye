@@ -1,3 +1,5 @@
+import { examSyllabusProgress } from './examLogic.js';
+
 export const habitDays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function dateKey(date = new Date()) {
@@ -5,7 +7,7 @@ export function dateKey(date = new Date()) {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 }
 
-export function goalAchievement(goal, { sessions = [], tasks = [], subjects = [], revisionRecords = [] } = {}) {
+export function goalAchievement(goal, { sessions = [], tasks = [], subjects = [], topicStatuses = {}, revisionRecords = [], exams = [], examResults = [], examSyllabus = [] } = {}) {
   const target = Math.max(0, Number(goal.targetValue || 0));
   if (goal.measurement === 'manual') return Math.min(target, Math.max(0, Number(goal.manualValue || 0)));
   if (goal.measurement === 'milestones') return (goal.milestones || []).filter((item) => item.completed).length;
@@ -24,9 +26,17 @@ export function goalAchievement(goal, { sessions = [], tasks = [], subjects = []
       && (!goal.startDate || (record.completedDate || '') >= goal.startDate)
       && (!goal.deadline || (record.completedDate || '') <= goal.deadline)).length;
   }
+  if (goal.measurement === 'examPreparation') {
+    const exam = exams.find((item) => item.id === goal.examId);
+    return exam ? examSyllabusProgress(examSyllabus.filter((item) => item.examId === exam.id)).percentage : Number(goal.lastMeasuredValue || 0);
+  }
+  if (goal.measurement === 'examResult') {
+    const result = examResults.find((item) => item.examId === goal.examId);
+    return result ? Math.max(0, Math.min(100, Number(result.percentage || 0))) : 0;
+  }
   if (goal.measurement === 'topics') {
     if (goal.topicId) {
-      if (data.topicStatuses?.[goal.topicId]) return ['Completed', 'Needs Revision', 'Mastered'].includes(data.topicStatuses[goal.topicId]) ? 1 : 0;
+      if (topicStatuses[goal.topicId]) return ['Completed', 'Needs Revision', 'Mastered'].includes(topicStatuses[goal.topicId]) ? 1 : 0;
       return Number(goal.lastMeasuredValue || 0);
     }
     const linked = subjects.filter((subject) => subject.status !== 'archived' && (!goal.subjectId || subject.id === goal.subjectId));

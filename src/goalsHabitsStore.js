@@ -202,7 +202,9 @@ function cleanGoal(values) {
   const targetValue = finite(values.targetValue, 'Target');
   if (targetValue <= 0) throw new Error('Enter a target greater than zero.');
   const categories = ['Study time', 'Subject and topic completion', 'Examination preparation', 'Task completion', 'Revision', 'Learning consistency', 'Personal learning goals'];
-  const measures = ['studyTime', 'topics', 'tasks', 'revision', 'manual', 'milestones'];
+  const measures = ['studyTime', 'topics', 'tasks', 'revision', 'examPreparation', 'examResult', 'manual', 'milestones'];
+  if (['examPreparation', 'examResult'].includes(values.measurement) && !values.examId) throw new Error('Choose an examination for this goal.');
+  if (['examPreparation', 'examResult'].includes(values.measurement) && targetValue > 100) throw new Error('An examination percentage target cannot exceed 100.');
   return {
     title: title.slice(0, 120), description: String(values.description || '').trim().slice(0, 1200),
     category: categories.includes(values.category) ? values.category : 'Personal learning goals',
@@ -214,6 +216,7 @@ function cleanGoal(values) {
     targetValue, unit: String(values.unit || '').trim().slice(0, 30) || 'items',
     subjectId: String(values.subjectId || ''), subjectName: String(values.subjectName || ''),
     topicId: String(values.topicId || ''), topicName: String(values.topicName || ''),
+    examId: String(values.examId || ''), examName: String(values.examName || ''),
     remindersEnabled: Boolean(values.remindersEnabled), reminderTime: validTime(values.reminderTime) ? values.reminderTime : '09:00',
   };
 }
