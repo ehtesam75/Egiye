@@ -140,6 +140,8 @@ npm run test:rules
 
 The rules tests use the local Firestore Emulator and a demo project ID; they do not connect to or modify the production database. Firebase's current Firestore Emulator requires JDK 25 or later.
 
+To test an exported snapshot of the active production rules in the emulator, set `EGIYE_FIRESTORE_RULES_PATH` to the local snapshot file and run `npm run test:production-rules`. This uses the isolated `demo-egiye` project and never writes to production.
+
 To verify the built site in the local Hosting Emulator, build the app and run:
 
 ```sh
