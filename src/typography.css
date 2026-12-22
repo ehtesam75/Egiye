@@ -1,11 +1,14 @@
 /* Shared readable type scale */
 :root {
-  --font-caption: .8125rem;
-  --font-small: .875rem;
+  --font-meta: .8125rem;
+  --font-caption: .875rem;
+  --font-small: .9375rem;
   --font-body: 1rem;
   --font-large: 1.125rem;
   --font-heading-sm: 1.25rem;
+  --font-heading-md: clamp(1.75rem, 3vw, 2.125rem);
 }
+body { font-size: var(--font-body); line-height: 1.5; }
 
 /* Workspace navigation and shared controls */
 .eyebrow,
@@ -277,7 +280,6 @@
 .planner-detail-title p,
 .planner-detail dt,
 .planner-detail dd,
-.planner-detail section h3,
 .planner-detail section p,
 .planner-recurring-note,
 .planner-related-link,
@@ -286,7 +288,6 @@
 }
 .planner-primary,
 .planner-feedback,
-.planner-period-navigation h2,
 .planner-month-date,
 .planner-activity-body strong,
 .planner-calendar-empty>strong,
@@ -301,10 +302,12 @@
   font-size: var(--font-small);
 }
 .planner-panel-heading h2 { font-size: var(--font-heading-sm); }
+.planner-period-navigation h2 { font-size: var(--font-heading-sm); }
+.planner-detail section h3 { font-size: var(--font-large); }
 .planner-stat strong { font-size: 1.375rem; }
 .planner-weekday-row>button strong { font-size: var(--font-small); }
 .planner-activity-chip strong { font-size: var(--font-caption); line-height: 1.4; }
-.planner-activity-chip small { font-size: .75rem; }
+.planner-activity-chip small { font-size: var(--font-caption); }
 .planner-empty-day,
 .planner-calendar-empty>p,
 .planner-availability-info p,
@@ -319,8 +322,8 @@
 .planner-empty strong { font-size: var(--font-caption); }
 .planner-detail-title h2 { font-size: 1.75rem; }
 .planner-detail-actions>button { min-height: 40px; }
-.planner-month-events .planner-activity-chip strong,
-.planner-more-events { font-size: .6875rem; }
+.planner-month-events .planner-activity-chip strong { font-size: var(--font-meta); }
+.planner-more-events { font-size: var(--font-meta); }
 
 @media (max-width: 760px) {
   .crumb,.crumb strong,.dash-eyebrow,.stat-bottom,.panel-heading p,.chart-summary>span,
@@ -335,9 +338,9 @@
   .dashboard-action-card>div>small { font-size: var(--font-caption); }
   .planner-weekday-row>button small { font-size: var(--font-caption); }
   .planner-activity-chip strong { font-size: var(--font-caption); }
-  .planner-activity-chip small { font-size: .6875rem; }
+  .planner-activity-chip small { font-size: var(--font-caption); }
   .planner-month-events .planner-activity-chip strong,
-  .planner-more-events { font-size: .6875rem; }
+  .planner-more-events { font-size: var(--font-meta); }
 }
 
 /* Phase 08: task management hierarchy */
@@ -392,9 +395,6 @@
 .task-card-copy>strong,
 .tasks-recent-list strong,
 .task-detail-heading h2,
-.task-comparison-heading h3,
-.task-detail-copy h3,
-.task-history h3,
 .task-form>label,
 .task-form-row>label,
 .task-form input,
@@ -404,6 +404,9 @@
 .progress-form-context strong {
   font-size: var(--font-small);
 }
+.task-comparison-heading h3,
+.task-detail-copy h3,
+.task-history h3 { font-size: var(--font-large); }
 .tasks-heading h1 { font-size: 2rem; }
 .tasks-summary-card strong { font-size: 1.375rem; }
 .task-modal>header h2 { font-size: var(--font-heading-sm); }
@@ -413,6 +416,7 @@
 .dashboard-activity-group>h3,
 .dashboard-activity-empty { font-size: var(--font-caption); }
 .dashboard-task-progress>div>strong { font-size: 1.5rem; }
+.dashboard-activity-group>h3 { font-size: var(--font-small); }
 
 @media (max-width: 760px) {
   .tasks-heading h1 { font-size: 1.75rem; }
