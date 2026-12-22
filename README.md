@@ -8,15 +8,15 @@ Egiye uses the existing Firebase project `egiye-7f736`. Do not create another pr
 
 1. In Firebase Console, confirm **Email/Password** is enabled under **Authentication → Sign-in method**. Google sign-in is also supported when its provider is enabled.
 2. Confirm the Firebase Hosting domain is present under **Authentication → Settings → Authorized domains**. Firebase's default `web.app` and `firebaseapp.com` domains are normally authorized automatically.
-3. Keep the existing Cloud Firestore database and data. Do not provision Cloud Storage, Cloud Functions, or another paid service for this app.
-4. For a fresh local checkout, copy `.env.example` to `.env.local`, then add the existing Firebase Web app values. Restart Vite after editing the file.
+3. Keep the existing Cloud Firestore database and data. Resource metadata, folders, notes, and workspace records remain in Firestore. File contents use the private Supabase Storage bucket described below; Firebase Cloud Storage is not used by the current upload flow.
+4. For a fresh local checkout, copy `.env.example` to `.env.local`, then add the existing Firebase Web app values and the Supabase project URL and publishable key. Restart Vite after editing the file.
 
    ```powershell
    Copy-Item .env.example .env.local
    npm run dev
    ```
 
-The browser app uses Firebase's public Web configuration. Never put service-account JSON, Admin SDK credentials, or private keys in `VITE_*` variables. `.env.local` is ignored by Git.
+The browser app uses Firebase's public Web configuration and Supabase's publishable key. Never put service-account JSON, Admin SDK credentials, or Supabase secret/service-role keys in `VITE_*` variables. `.env.local` is ignored by Git.
 
 ### Firestore security
 
@@ -39,6 +39,22 @@ users/{uid}/studySessionState/current
 The rules check the signed-in UID at each level. Chapter access also requires the parent subject to exist; topic access requires its subject and chapter to exist. Study plans, nested progress history, study sessions, and the active-session pointer are scoped to the signed-in user's records. The Hosting deployment command below does not deploy Firestore rules. Review and deploy rules separately if they are changed.
 
 Email verification and password reset use Firebase's hosted action page and return to Egiye. The project domain must be authorised in Firebase.
+
+## Private resource files in Supabase Storage
+
+Firebase Authentication and Firestore remain the app's identity and metadata systems. The app sends the current Firebase ID token to Supabase Storage; it does not create Supabase Auth users. New file bytes are stored in the private `egiye-resources` bucket. The existing Firestore resource document, folder links, notes, and workspace paths are preserved. New records also include `storageProvider: "supabase"` and a `storageStatus` used to recover safely from partial failures. Existing records are left intact and are not migrated automatically.
+
+Configure the Supabase project manually:
+
+1. Create a Supabase project and keep it on the Free plan if its usage fits the included quotas.
+2. In **Authentication → Third-Party Auth**, enable Firebase and enter the exact Firebase project ID `egiye-7f736`.
+3. In **Storage**, create a private bucket named `egiye-resources`. Set its file size limit to 26,214,400 bytes (25 MiB, matching Egiye's existing 25 MB limit) and restrict MIME types to `application/pdf`, `application/msword`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.ms-powerpoint`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.ms-excel`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/plain`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, and `image/svg+xml`. The app independently validates the extension and size.
+4. In **Storage → Policies**, check for any existing permissive policy on `storage.objects` that could grant public or `anon` access to this bucket, and remove only those conflicting policies. Then open **SQL Editor** and run [`supabase/storage-policies.sql`](supabase/storage-policies.sql). It adds only `SELECT`, `INSERT`, and `DELETE` policies for the `anon` role and checks Firebase issuer, audience, UID, bucket, and the supported owner/workspace object path. Firebase ID tokens currently have no `role` claim, so Supabase maps them to `anon`; this policy does not require adding a custom claim. The SQL only replaces its three named policies and does not remove unknown existing policies.
+5. From **Project Settings → API**, copy the Project URL and publishable key into `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The publishable key is intended for browser use with RLS. Do not use a secret or service-role key.
+
+The application uses resumable TUS uploads with 6 MiB chunks, including for files larger than 6 MB. PDFs, supported images, and text files preview after an authenticated download; Office documents download for opening locally. Firestore records without `storageProvider: "supabase"` are treated as legacy file records. Their metadata stays visible, but this change does not assume the original Firebase Storage object still exists and does not migrate it.
+
+The SQL file is prepared for review and manual execution; application code does not apply database policies. The policies scope paths to `users/{firebaseUid}/resources/{resourceId}` or `users/{firebaseUid}/workspaces/{workspaceId}/resources/{resourceId}`. A workspace path remains private to its owning Firebase account.
 
 ## Run locally
 
@@ -114,9 +130,9 @@ The static build is written to `dist/`. Firebase Hosting serves this folder and 
 
 Egiye is prepared for Firebase's Spark plan. Firebase Hosting includes 10 GB of stored site content and up to 360 MB/day of data transfer at no cost. Cloud Firestore's free quota is 1 GiB stored data, 50,000 document reads/day, 20,000 writes/day, and 20,000 deletes/day. Exceeding a Spark quota can make a service unavailable until its quota resets. See the current [Firebase Hosting quotas](https://firebase.google.com/docs/hosting/usage-quotas-pricing) and [Firestore quotas](https://firebase.google.com/docs/firestore/quotas).
 
-Cloud Storage for Firebase requires Blaze and a linked billing account as of February 3, 2026. Egiye therefore keeps file uploads, previews, and downloads disabled on Spark. Existing file metadata remains in Firestore, and file records with stored content cannot be deleted through Egiye while Storage is unavailable. Links, notes, folders, and file metadata continue to work. There is no zero-cost, synchronized cloud file store among the approved services, so the binary file feature is a known limitation under the no-billing requirement. See Firebase's [Cloud Storage billing FAQ](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024).
+Supabase Storage provides the file contents while Firebase Auth and Firestore stay on the existing project. Supabase's Free plan currently includes 1 GB of file storage, 5 GB of uncached egress, and 5 GB of cached egress; its global per-file limit can be set up to 50 MB. Egiye sets the bucket and client limit to 25 MiB. These shared plan quotas can be exhausted, restricting storage use until quota resets, and Free projects may pause after a week with low activity. Check the current [Supabase pricing](https://supabase.com/pricing), [storage upload limits](https://supabase.com/docs/guides/storage/uploads/file-limits), and [Free project pausing rules](https://supabase.com/docs/guides/platform/free-project-pausing). Firebase Cloud Storage is not required for this upload flow.
 
-The app uses Firebase Authentication (email/password and optional Google) and Cloud Firestore only. It does not use AI services, Functions, App Hosting, phone/SMS sign-in, or a backend server. Firebase's web API configuration is public client configuration, not a secret; service-account credentials must never be placed in `VITE_*` variables.
+The app uses Firebase Authentication (email/password and optional Google), Cloud Firestore, and Supabase Storage. It does not use AI services, Firebase Functions, App Hosting, phone/SMS sign-in, or a custom backend server. Firebase's web API configuration and Supabase publishable key are public client configuration, not secrets; service-account credentials and Supabase secret/service-role keys must never be placed in `VITE_*` variables.
 
 ## Firebase Hosting deployment
 

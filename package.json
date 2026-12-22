@@ -12,10 +12,12 @@
     "test:hosting": "npx --yes firebase-tools@16.0.1 emulators:exec --only hosting:egiye --project egiye-7f736 -- \"node --test tests/hosting-emulator.test.js\""
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "firebase": "^13.5.1",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

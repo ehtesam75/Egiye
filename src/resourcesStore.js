@@ -3,11 +3,15 @@ import {
   setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
-import { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile } from './resourceLogic.js';
+import { acceptedResourceExtensions, fileExtension, isOwnedResourceStoragePath, maxResourceFileBytes, mimeTypeForExtension, resourceStoragePath, validateResourceFile } from './resourceLogic.js';
+import { getActiveWorkspaceId } from './workspaceContext.js';
 import { workspaceDataCollection } from './workspaceFirestore.js';
+import { deleteSupabaseResourceFile, downloadSupabaseResource, uploadSupabaseResource } from './supabaseStorageResources.js';
+import { supabaseStorageConfigured } from './supabaseClient.js';
 
 export { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile };
-export const resourceStorageUnavailableMessage = 'Private file uploads, previews, and downloads require Firebase Cloud Storage, which is not available on the Spark plan. Links, notes, and saved file details remain available.';
+export const resourceStorageUnavailableMessage = 'Supabase Storage is not configured. Add the Supabase project URL and publishable key, then rebuild Egiye. Existing resource metadata, links, folders, and notes remain available.';
+export const legacyResourceUnavailableMessage = 'This file record still points to Firebase Storage. Its metadata is preserved, but its file contents have not been migrated to Supabase Storage.';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
@@ -20,7 +24,8 @@ function notesCollection(uid) { return userCollection(uid, 'notes'); }
 function resourceRef(uid, id) { return doc(resourcesCollection(uid), id); }
 function fromSnapshot(snapshot) { return { id: snapshot.id, ...snapshot.data() }; }
 
-export function resourceStorageAvailable() { return false; }
+export function resourceStorageAvailable() { return Boolean(db && supabaseStorageConfigured); }
+export function isSupabaseFileResource(item) { return item?.type === 'file' && item?.storageProvider === 'supabase' && Boolean(item.storagePath); }
 
 export function subscribeResources(uid, onItems, onError) {
   return onSnapshot(resourcesCollection(uid), (snapshot) => onItems(snapshot.docs.map(fromSnapshot).sort((a, b) => timestampMillis(b.uploadedAt) - timestampMillis(a.uploadedAt))), onError);
@@ -66,18 +71,93 @@ export async function saveResourceDetails(uid, id, values) {
 }
 
 export async function uploadResource(uid, file, values, onProgress = () => {}) {
-  throw new Error(resourceStorageUnavailableMessage);
+  if (!resourceStorageAvailable()) throw new Error(resourceStorageUnavailableMessage);
+  validateResourceFile(file);
+  const name = String(values.name || file.name).trim().slice(0, 180);
+  if (!name) throw new Error('Resource name is required.');
+
+  const workspaceId = getActiveWorkspaceId(uid);
+  const resourceDocument = doc(resourcesCollection(uid));
+  const storagePath = resourceStoragePath(uid, resourceDocument.id, workspaceId);
+  const contentType = mimeTypeForExtension(fileExtension(file.name));
+  const metadata = {
+    type: 'file', name, url: '', description: String(values.description || '').trim().slice(0, 1600),
+    tags: cleanTags(values.tags), subjectId: String(values.subjectId || ''), subjectName: String(values.subjectName || '').slice(0, 120),
+    chapterId: String(values.chapterId || ''), chapterName: String(values.chapterName || '').slice(0, 120),
+    topicId: String(values.topicId || ''), topicName: String(values.topicName || '').slice(0, 120),
+    folderId: String(values.folderId || ''), bookmarked: Boolean(values.bookmarked),
+    originalFileName: file.name.slice(0, 180), extension: fileExtension(file.name), mimeType: contentType,
+    fileSize: file.size, storagePath, storageProvider: 'supabase', storageStatus: 'uploading',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+
+  // Save the path before uploading so a completed object always has a Firestore recovery record.
+  await setDoc(resourceDocument, metadata);
+  try {
+    await uploadSupabaseResource(uid, storagePath, file, onProgress);
+  } catch (uploadError) {
+    await rollbackPendingUpload(uid, storagePath, resourceDocument, uploadError);
+  }
+
+  try {
+    await updateDoc(resourceDocument, { storageStatus: 'ready', uploadedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  } catch (metadataError) {
+    await rollbackPendingUpload(uid, storagePath, resourceDocument, new Error(`The file uploaded, but Firestore could not finalize its metadata: ${metadataError?.message || 'unknown Firestore error'}`));
+  }
+  return resourceDocument.id;
 }
 
 export async function deleteResource(uid, item) {
   if (item.storagePath) {
-    throw new Error(`${resourceStorageUnavailableMessage} This file record was kept so its existing storage reference is not lost.`);
+    if (!isSupabaseFileResource(item)) throw new Error(legacyResourceUnavailableMessage);
+    if (!isOwnedResourceStoragePath(uid, item.storagePath)) throw new Error('This file path does not belong to the signed-in user.');
+    const reference = resourceRef(uid, item.id);
+    const previousStatus = item.storageStatus || 'ready';
+    await updateDoc(reference, { storageStatus: 'deleting', updatedAt: serverTimestamp() });
+    try {
+      await deleteSupabaseResourceFile(uid, item.storagePath);
+    } catch (storageError) {
+      try { await updateDoc(reference, { storageStatus: previousStatus, updatedAt: serverTimestamp() }); }
+      catch { /* Keep the deleting marker if Firestore cannot be restored; retrying deletion is safe. */ }
+      throw storageError;
+    }
+    try {
+      await deleteDoc(reference);
+    } catch (metadataError) {
+      throw new Error(`The private file was removed, but Firestore could not remove its metadata (${metadataError?.message || 'unknown Firestore error'}). Retry deleting this resource to finish cleanup.`);
+    }
+    return;
   }
   await deleteDoc(resourceRef(uid, item.id));
 }
 
-export async function getResourceBytes(item) {
-  throw new Error(resourceStorageUnavailableMessage);
+export async function getResourceBytes(uid, item) {
+  if (!resourceStorageAvailable()) throw new Error(resourceStorageUnavailableMessage);
+  if (!isSupabaseFileResource(item)) throw new Error(legacyResourceUnavailableMessage);
+  if (!isOwnedResourceStoragePath(uid, item.storagePath)) throw new Error('This file path does not belong to the signed-in user.');
+  if (item.storageStatus && item.storageStatus !== 'ready') throw new Error('This file upload or deletion is not complete. Retry deleting this resource or check its status.');
+  return downloadSupabaseResource(uid, item.storagePath);
+}
+
+async function rollbackPendingUpload(uid, storagePath, resourceDocument, originalError) {
+  let cleanupError = null;
+  try { await deleteSupabaseResourceFile(uid, storagePath); }
+  catch (error) { cleanupError = error; }
+
+  if (cleanupError) {
+    try { await updateDoc(resourceDocument, { storageStatus: 'cleanup_pending', updatedAt: serverTimestamp() }); }
+    catch { /* The existing uploading record still contains the object path for recovery. */ }
+    throw new Error(`${originalError?.message || 'The upload failed.'} Storage cleanup could not be confirmed, so the Firestore record was retained for safe retry. Delete this pending resource after Storage access is restored.`);
+  }
+
+  try { await deleteDoc(resourceDocument); }
+  catch (metadataCleanupError) {
+    try { await updateDoc(resourceDocument, { storageStatus: 'cleanup_pending', updatedAt: serverTimestamp() }); }
+    catch { /* The record remains as a recovery pointer even if its status cannot be updated. */ }
+    throw new Error(`${originalError?.message || 'The upload failed.'} The file object was removed, but Firestore could not remove its placeholder (${metadataCleanupError?.message || 'unknown Firestore error'}). Retry deleting the pending resource.`);
+  }
+
+  throw originalError;
 }
 
 export async function toggleResourceBookmark(uid, item) {
