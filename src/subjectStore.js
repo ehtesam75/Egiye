@@ -5,7 +5,7 @@ import {
 import { db } from './firestoreClient.js';
 import { isTopicComplete } from './subjectProgress.js';
 import { addLocalDays, localDateKey } from './revisionLogic.js';
-import { workspaceDataCollection } from './workspaceContext.js';
+import { workspaceDataCollection } from './workspaceFirestore.js';
 
 export const topicStatuses = ['Not Started', 'In Progress', 'Completed', 'Needs Revision', 'Mastered'];
 export const priorities = ['Low', 'Medium', 'High'];

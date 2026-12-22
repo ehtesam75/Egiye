@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile } from './resourceLogic.js';
-import { workspaceDataCollection } from './workspaceContext.js';
+import { workspaceDataCollection } from './workspaceFirestore.js';
 
 export { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile };
 export const resourceStorageUnavailableMessage = 'Private file uploads, previews, and downloads require Firebase Cloud Storage, which is not available on the Spark plan. Links, notes, and saved file details remain available.';

@@ -3,7 +3,8 @@ import { deleteObject, getBytes, ref, uploadBytesResumable } from 'firebase/stor
 import { db } from './firestoreClient.js';
 import { storage } from './storageClient.js';
 import { fileExtension, maxResourceFileBytes, mimeTypeForExtension, validateResourceFile } from './resourceLogic.js';
-import { getActiveWorkspaceId, workspaceDataCollection } from './workspaceContext.js';
+import { getActiveWorkspaceId } from './workspaceContext.js';
+import { workspaceDataCollection } from './workspaceFirestore.js';
 
 function requireStorage() {
   if (!storage) throw new Error('Firebase Storage is not configured.');

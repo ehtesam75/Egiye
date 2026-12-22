@@ -5,7 +5,7 @@ import {
 import { db } from './firestoreClient.js';
 import { taskAchievement } from './taskProgress.js';
 import { advancePomodoroSnapshot, sessionDurations } from './sessionClock.js';
-import { workspaceDataCollection } from './workspaceContext.js';
+import { workspaceDataCollection } from './workspaceFirestore.js';
 
 const modes = ['stopwatch', 'countdown', 'pomodoro'];
 const interruptionCategories = ['Phone interruption', 'Social media', 'Conversation', 'Unplanned break', 'Other'];

@@ -17,10 +17,7 @@ import './revision.css';
 import './examinations.css';
 import './resources.css';
 import { dateKey, goalProgress, habitDueToday, habitStreak } from './goalHabitLogic.js';
-import { recordHabitOccurrence, subscribeGoals, subscribeHabitRecords, subscribeHabits } from './goalsHabitsStore.js';
-import { subscribeFlashcardDecks, subscribeFlashcards, subscribeRevisionRecords } from './revisionStore.js';
 import { examDaysRemaining, examSyllabusProgress } from './examLogic.js';
-import { subscribeExamResults, subscribeExams, subscribeExamSyllabus } from './examStore.js';
 import { sessionDurationsByDate, sessionTimerValue } from './sessionClock.js';
 import { isTaskCompleted, isTaskOpen, isTaskOverdue, taskStatus } from './taskProgress.js';
 import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
@@ -28,9 +25,7 @@ import {
   createNotificationFeed, defaultNotificationPreferences, getBrowserNotificationCandidates,
   loadReadNotificationIds, saveReadNotificationIds,
 } from './notificationLogic.js';
-import { loadNotificationPreferences } from './settingsStore.js';
 import { activateWorkspace, DEFAULT_WORKSPACE, readSavedWorkspaceId } from './workspaceContext.js';
-import { createWorkspace, subscribeWorkspaces } from './workspaceStore.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyPlannerPage = lazy(() => import('./PlannerPage.jsx'));
@@ -42,6 +37,23 @@ const LazyRevisionPage = lazy(() => import('./RevisionPage.jsx'));
 const LazyExaminationsPage = lazy(() => import('./ExaminationsPage.jsx'));
 const LazyResourcesPage = lazy(() => import('./ResourcesPage.jsx'));
 const LazySettingsPage = lazy(() => import('./SettingsPage.jsx'));
+
+const routeChunkLoaders = {
+  planner: () => import('./PlannerPage.jsx'),
+  subjects: () => import('./SubjectsPage.jsx'),
+  tasks: () => import('./TasksPage.jsx'),
+  'study-mode': () => import('./StudyModePage.jsx'),
+  analytics: () => import('./AnalyticsPage.jsx'),
+  revision: () => import('./RevisionPage.jsx'),
+  examinations: () => import('./ExaminationsPage.jsx'),
+  goals: () => import('./GoalsHabitsPage.jsx'),
+  resources: () => import('./ResourcesPage.jsx'),
+  settings: () => import('./SettingsPage.jsx'),
+};
+
+function prefetchRouteChunk(route) {
+  routeChunkLoaders[route]?.().catch(() => {});
+}
 
 function GoalsHabitsPage(props) {
   return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading goals and habits…</div>}><LazyGoalsHabitsPage {...props} /></Suspense>;
@@ -126,7 +138,6 @@ function App() {
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [workspaces, setWorkspaces] = useState([DEFAULT_WORKSPACE]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState(DEFAULT_WORKSPACE.id);
-  const [workspacesReady, setWorkspacesReady] = useState(false);
   const [workspaceError, setWorkspaceError] = useState('');
   const [workspaceCreateOpen, setWorkspaceCreateOpen] = useState(false);
   const [workspaceCreateBusy, setWorkspaceCreateBusy] = useState(false);
@@ -175,16 +186,24 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (route !== 'login' || !firebaseConfigured) return undefined;
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(() => { import('./onboardingStore.js').catch(() => {}); }, { timeout: 1200 });
+      return () => window.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(() => { import('./onboardingStore.js').catch(() => {}); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [route]);
+
+  useEffect(() => {
     if (!firebaseConfigured || !auth) {
       setAuthReady(true);
       setProfileReady(true);
-      setWorkspacesReady(true);
       return undefined;
     }
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      setWorkspacesReady(false);
       setProfileError('');
       if (!nextUser) {
         setProfile(null);
@@ -192,7 +211,6 @@ function App() {
         setWorkspaces([DEFAULT_WORKSPACE]);
         setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
         setWorkspaceError('');
-        setWorkspacesReady(true);
         return;
       }
       setProfileReady(false);
@@ -205,7 +223,7 @@ function App() {
         setProfileError(profileLoadError(error));
         setProfileReady(true);
       });
-    }, () => { setAuthReady(true); setWorkspaces([DEFAULT_WORKSPACE]); setActiveWorkspaceId(DEFAULT_WORKSPACE.id); setWorkspacesReady(true); });
+    }, () => { setAuthReady(true); setWorkspaces([DEFAULT_WORKSPACE]); setActiveWorkspaceId(DEFAULT_WORKSPACE.id); });
   }, []);
 
   useEffect(() => {
@@ -213,29 +231,37 @@ function App() {
     if (!uid) {
       setWorkspaces([DEFAULT_WORKSPACE]);
       setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
-      setWorkspacesReady(true);
       return undefined;
     }
     let active = true;
-    setWorkspacesReady(false);
-    const stop = subscribeWorkspaces(uid, (items) => {
+    const savedId = readSavedWorkspaceId(uid);
+    activateWorkspace(uid, savedId);
+    setActiveWorkspaceId(savedId);
+    let stop = () => {};
+    import('./workspaceStore.js').then(({ subscribeWorkspaces }) => {
       if (!active) return;
-      const savedId = readSavedWorkspaceId(uid);
-      const selectedId = items.some((item) => item.id === savedId) ? savedId : DEFAULT_WORKSPACE.id;
-      setWorkspaces(items);
-      activateWorkspace(uid, selectedId);
-      setActiveWorkspaceId(selectedId);
-      setWorkspaceError('');
-      setWorkspacesReady(true);
-    }, (error) => {
+      stop = subscribeWorkspaces(uid, (items) => {
+        if (!active) return;
+        const selectedId = items.some((item) => item.id === savedId) ? savedId : DEFAULT_WORKSPACE.id;
+        setWorkspaces(items);
+        activateWorkspace(uid, selectedId);
+        setActiveWorkspaceId(selectedId);
+        setWorkspaceError('');
+      }, (error) => {
+        if (!active) return;
+        setWorkspaces([DEFAULT_WORKSPACE]);
+        activateWorkspace(uid, DEFAULT_WORKSPACE.id);
+        setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
+        setWorkspaceError(error?.code === 'permission-denied'
+          ? 'Firestore rules need workspace access before additional spaces can be used.'
+          : 'Your workspace list could not be loaded. The Study space is still available.');
+      });
+    }).catch(() => {
       if (!active) return;
       setWorkspaces([DEFAULT_WORKSPACE]);
       activateWorkspace(uid, DEFAULT_WORKSPACE.id);
       setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
-      setWorkspaceError(error?.code === 'permission-denied'
-        ? 'Firestore rules need workspace access before additional spaces can be used.'
-        : 'Your workspace list could not be loaded. The Study space is still available.');
-      setWorkspacesReady(true);
+      setWorkspaceError('Your workspace list could not be loaded. The Study space is still available.');
     });
     return () => { active = false; stop(); };
   }, [user?.uid]);
@@ -260,7 +286,7 @@ function App() {
     setNotificationPlans([]);
     setNotificationExams([]);
     setReadNotificationIds(loadReadNotificationIds(uid, activeWorkspaceId));
-    loadNotificationPreferences(uid).then((value) => {
+    import('./settingsStore.js').then(({ loadNotificationPreferences }) => loadNotificationPreferences(uid)).then((value) => {
       if (active) setNotificationPreferences(value);
     }).catch(() => {
       if (active) setNotificationPreferences({ ...defaultNotificationPreferences });
@@ -270,11 +296,11 @@ function App() {
     let plansReady = false;
     let examsReady = false;
     const markDataReady = () => { if (plansReady && examsReady && active) setNotificationDataReady(true); };
-    import('./studyPlanStore.js').then((planStore) => {
+    Promise.all([import('./studyPlanStore.js'), import('./examStore.js')]).then(([planStore, examStore]) => {
       if (!active) return;
       stopPlans = planStore.subscribeStudyPlans(uid, (items) => { if (active) { setNotificationPlans(items); plansReady = true; markDataReady(); } }, () => { plansReady = true; markDataReady(); });
-      stopExams = subscribeExams(uid, (items) => { if (active) { setNotificationExams(items); examsReady = true; markDataReady(); } }, () => { examsReady = true; markDataReady(); });
-    }).catch(() => setNotificationDataReady(true));
+      stopExams = examStore.subscribeExams(uid, (items) => { if (active) { setNotificationExams(items); examsReady = true; markDataReady(); } }, () => { examsReady = true; markDataReady(); });
+    }).catch(() => { if (active) setNotificationDataReady(true); });
     return () => { active = false; stopPlans(); stopExams(); };
   }, [user?.uid, activeWorkspaceId]);
 
@@ -578,6 +604,7 @@ function App() {
     setWorkspaceCreateBusy(true);
     setWorkspaceCreateError('');
     try {
+      const { createWorkspace } = await import('./workspaceStore.js');
       const saved = await createWorkspace(user.uid, name);
       setWorkspaces((current) => [
         ...current.filter((item) => item.id !== saved.id),
@@ -601,7 +628,6 @@ function App() {
   // Keep workspace content out of the render tree while the hash redirect runs.
   // The redirect effect alone would allow a brief private-page flash on direct visits.
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
-  if (workspaceRoute && user && !workspacesReady) return <AuthLoading user={user} />;
   if (workspaceRoute && !profileError && !profile?.completed) return <AuthLoading />;
   if (route === 'login' || route === 'register' || route === 'forgot-password') {
     return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} />;
@@ -635,7 +661,7 @@ function App() {
       </div>
       <div className="nav-caption">YOUR SPACE</div>
       <nav className="side-nav" aria-label="Main navigation">
-        {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => setMobileOpen(false)} className={`nav-link ${route === id ? 'nav-active' : ''}`} aria-current={route === id ? 'page' : undefined}>
+        {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`#/${id}`} onMouseEnter={() => prefetchRouteChunk(id)} onFocus={() => prefetchRouteChunk(id)} onClick={() => setMobileOpen(false)} className={`nav-link ${route === id ? 'nav-active' : ''}`} aria-current={route === id ? 'page' : undefined}>
           <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{id === 'tasks' && <span className="nav-count">4</span>}
         </a>)}
       </nav>
@@ -1114,12 +1140,16 @@ function DashboardRevisionSummary({ user }) {
   useEffect(() => {
     let active = true;
     let loaded = 0;
+    let stops = [];
     const markReady = () => { loaded += 1; if (active && loaded === 3) setReady(true); };
-    const stops = [
-      subscribeRevisionRecords(user.uid, (items) => { if (active) recordsSetter(items); markReady(); }, markReady),
-      subscribeFlashcards(user.uid, (items) => { if (active) cardsSetter(items); markReady(); }, markReady),
-      subscribeFlashcardDecks(user.uid, (items) => { if (active) setDecks(items); markReady(); }, markReady),
-    ];
+    import('./revisionStore.js').then((store) => {
+      if (!active) return;
+      stops = [
+        store.subscribeRevisionRecords(user.uid, (items) => { if (active) recordsSetter(items); markReady(); }, markReady),
+        store.subscribeFlashcards(user.uid, (items) => { if (active) cardsSetter(items); markReady(); }, markReady),
+        store.subscribeFlashcardDecks(user.uid, (items) => { if (active) setDecks(items); markReady(); }, markReady),
+      ];
+    }).catch(() => { if (active) setReady(true); });
     function recordsSetter(items) { setRecords(items); }
     function cardsSetter(items) { setCards(items); }
     return () => { active = false; stops.forEach((stop) => stop()); };
@@ -1143,12 +1173,16 @@ function DashboardExamSummary({ user }) {
   useEffect(() => {
     let active = true;
     let loaded = 0;
+    let stops = [];
     const markReady = () => { loaded += 1; if (active && loaded >= 3) setReady(true); };
-    const stops = [
-      subscribeExams(user.uid, (items) => { if (active) setExams(items); markReady(); }, markReady),
-      subscribeExamResults(user.uid, (items) => { if (active) setResults(items); markReady(); }, markReady),
-      subscribeExamSyllabus(user.uid, (items) => { if (active) setSyllabus(items); markReady(); }, markReady),
-    ];
+    import('./examStore.js').then((store) => {
+      if (!active) return;
+      stops = [
+        store.subscribeExams(user.uid, (items) => { if (active) setExams(items); markReady(); }, markReady),
+        store.subscribeExamResults(user.uid, (items) => { if (active) setResults(items); markReady(); }, markReady),
+        store.subscribeExamSyllabus(user.uid, (items) => { if (active) setSyllabus(items); markReady(); }, markReady),
+      ];
+    }).catch(() => { if (active) setReady(true); });
     return () => { active = false; stops.forEach((stop) => stop()); };
   }, [user.uid]);
   const today = dateKey();
@@ -1203,15 +1237,19 @@ function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {
   const [actionError, setActionError] = useState('');
   useEffect(() => {
     let active = true;
-    const stops = [
-      subscribeGoals(user.uid, (items) => { if (active) { setGoals(items); setReady(true); } }, () => { if (active) setReady(true); }),
-      subscribeHabits(user.uid, (items) => { if (active) { setHabits(items); setReady(true); } }, () => { if (active) setReady(true); }),
-      subscribeHabitRecords(user.uid, (items) => { if (active) { setRecords(items); setReady(true); } }, () => { if (active) setReady(true); }),
-      subscribeRevisionRecords(user.uid, (items) => { if (active) { setRevisionRecords(items); setReady(true); } }, () => { if (active) setReady(true); }),
-      subscribeExams(user.uid, (items) => { if (active) { setExams(items); setReady(true); } }, () => { if (active) setReady(true); }),
-      subscribeExamResults(user.uid, (items) => { if (active) { setExamResults(items); setReady(true); } }, () => { if (active) setReady(true); }),
-      subscribeExamSyllabus(user.uid, (items) => { if (active) { setExamSyllabus(items); setReady(true); } }, () => { if (active) setReady(true); }),
-    ];
+    let stops = [];
+    Promise.all([import('./goalsHabitsStore.js'), import('./revisionStore.js'), import('./examStore.js')]).then(([goalsStore, revisionStore, examStore]) => {
+      if (!active) return;
+      stops = [
+        goalsStore.subscribeGoals(user.uid, (items) => { if (active) { setGoals(items); setReady(true); } }, () => { if (active) setReady(true); }),
+        goalsStore.subscribeHabits(user.uid, (items) => { if (active) { setHabits(items); setReady(true); } }, () => { if (active) setReady(true); }),
+        goalsStore.subscribeHabitRecords(user.uid, (items) => { if (active) { setRecords(items); setReady(true); } }, () => { if (active) setReady(true); }),
+        revisionStore.subscribeRevisionRecords(user.uid, (items) => { if (active) { setRevisionRecords(items); setReady(true); } }, () => { if (active) setReady(true); }),
+        examStore.subscribeExams(user.uid, (items) => { if (active) { setExams(items); setReady(true); } }, () => { if (active) setReady(true); }),
+        examStore.subscribeExamResults(user.uid, (items) => { if (active) { setExamResults(items); setReady(true); } }, () => { if (active) setReady(true); }),
+        examStore.subscribeExamSyllabus(user.uid, (items) => { if (active) { setExamSyllabus(items); setReady(true); } }, () => { if (active) setReady(true); }),
+      ];
+    }).catch(() => { if (active) setReady(true); });
     return () => { active = false; stops.forEach((stop) => stop()); };
   }, [user.uid]);
   useEffect(() => {
@@ -1236,7 +1274,10 @@ function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {
     setActionError('');
     const nextRecords = [...records.filter((record) => !(record.habitId === habit.id && record.date === today)), { habitId: habit.id, date: today, status: 'completed' }];
     const streak = habitStreak(habit, nextRecords, today);
-    try { await recordHabitOccurrence(user.uid, habit, today, 'completed', '', streak); }
+    try {
+      const { recordHabitOccurrence } = await import('./goalsHabitsStore.js');
+      await recordHabitOccurrence(user.uid, habit, today, 'completed', '', streak);
+    }
     catch (error) { setActionError(error?.message || 'Habit completion could not be saved.'); }
   };
   return <section className="panel dashboard-goals-panel gh-dashboard-panel"><div className="panel-heading"><div><h2>Goals &amp; habits</h2><p>Progress, today’s plans, and your next deadlines</p></div><a className="panel-link" href="#/goals">Open Goals <ArrowRight size={14} /></a></div>

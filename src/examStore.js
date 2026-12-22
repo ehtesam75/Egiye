@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { defaultGradeScale, gradeForPercentage, resultPercentage } from './examLogic.js';
-import { workspaceDataCollection } from './workspaceContext.js';
+import { workspaceDataCollection } from './workspaceFirestore.js';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');

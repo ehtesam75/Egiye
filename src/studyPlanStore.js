@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { taskAchievement, taskStatuses, taskStatus, targetTypes } from './taskProgress.js';
-import { workspaceDataCollection } from './workspaceContext.js';
+import { workspaceDataCollection } from './workspaceFirestore.js';
 
 function plansPath(uid) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
