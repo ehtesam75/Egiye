@@ -138,6 +138,15 @@ npm run test:rules
 
 The rules tests use the local Firestore Emulator and a demo project ID; they do not connect to or modify the production database. Firebase's current Firestore Emulator requires JDK 25 or later.
 
+To verify the built site in the local Hosting Emulator, build the app and run:
+
+```sh
+npm run build
+npm run test:hosting
+```
+
+The Hosting Emulator tests check the app shell, built asset delivery, cache and security headers, hash-route refresh behavior, and that local environment/configuration/rules files are not served. Both emulator test commands use the `demo-egiye` project ID and do not deploy or modify production services.
+
 After reviewing the generated build and confirming the Hosting site ID, authenticate the Firebase CLI for the existing project and deploy only Hosting:
 
 ```sh
