@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, BookOpen, CalendarDays,
-  Check, Clock3, Download, FileBarChart2, Flag, LoaderCircle, Printer,
+  Check, Clock3, Download, FileBarChart2, Flag, Flame, LoaderCircle, Printer,
   Target, TrendingUp,
 } from 'lucide-react';
 import { buildStudyAnalytics, currentMonthRange, currentWeekRange, dateRangeBounds, previousDateRange, previousMonthToDateRange, previousWeekToDateRange, presetDateRange, reportPeriods, analyticsDateKey } from './studyAnalytics.js';
+import { goalProgress, habitConsistency, habitDueToday, habitStreak } from './goalHabitLogic.js';
+import { subscribeGoals, subscribeHabits, subscribeHabitRecords } from './goalsHabitsStore.js';
+import { subscribeSubjects } from './subjectStore.js';
+import { subscribeStudyPlans } from './studyPlanStore.js';
+import { subscribeStudySessions } from './studySessionStore.js';
 import './analytics.css';
 
 export default function AnalyticsPage({ user, profile }) {
@@ -67,7 +72,6 @@ export default function AnalyticsPage({ user, profile }) {
     }).catch((error) => { if (active) { setLoadError(loadMessage(error, 'Subjects and topics')); setSubjectsReady(true); } });
     return () => { active = false; stopPlans(); stopSubjects(); };
   }, [user.uid]);
-
   useEffect(() => {
     if (!plansReady) return undefined;
     let active = true;
@@ -159,6 +163,8 @@ export default function AnalyticsPage({ user, profile }) {
       <AnalyticsMetric icon={TrendingUp} label="Study target achieved" value={formatPercent(analytics.targetAchievement)} detail={analytics.targetSeconds ? `${formatDuration(analytics.actualSeconds)} of ${formatDuration(analytics.targetSeconds)} preference target` : 'Set a daily target in study preferences'} />
     </section>
 
+    <AnalyticsGoalsHabits user={user} />
+
     <section className="analytics-comparison panel"><div className="analytics-section-heading"><div><h2>Compared with the previous period</h2><p>{formatRange(analytics.previousRange.startDate, analytics.previousRange.endDate)}</p></div><span><ArrowUpRight size={17} /></span></div><div className="analytics-comparison-grid"><ComparisonMetric label="Actual study time" current={analytics.actualSeconds} previous={analytics.previous.actualSeconds} formatter={formatDuration} /><ComparisonMetric label="Tasks completed" current={analytics.completedInPeriod} previous={analytics.previous.completedInPeriod} formatter={(value) => String(value)} /><ComparisonMetric label="Planned time" current={analytics.plannedMinutes} previous={analytics.previous.plannedMinutes} formatter={formatMinutes} /></div></section>
 
     <div className="analytics-columns">
@@ -182,6 +188,54 @@ export default function AnalyticsPage({ user, profile }) {
 
     <section className="analytics-section analytics-reports panel"><div className="analytics-section-heading"><div><h2>Weekly and monthly reports</h2><p>Choose a report period to review subject progress, study time, consistency and task achievement.</p></div><span><FileBarChart2 size={18} /></span></div><div className="analytics-report-cards"><button type="button" onClick={() => chooseCalendarReport('week')} className={calendarReport === 'week' ? 'selected' : ''}><span><CalendarDays size={16} /> Weekly report</span><strong>This week to date</strong><small>Compared with the same days of the previous week.</small><em>Open report <ArrowRight size={13} /></em></button><button type="button" onClick={() => chooseCalendarReport('month')} className={calendarReport === 'month' ? 'selected' : ''}><span><CalendarDays size={16} /> Monthly report</span><strong>This month to date</strong><small>Compared with the matching dates in the previous month.</small><em>Open report <ArrowRight size={13} /></em></button></div><div className="analytics-report-summary"><strong>Current report: {formatRange(range.startDate, range.endDate)}</strong><span>{analytics.studyDays} active study days · {formatPercent(analytics.completionRate)} task completion · {analytics.attentionSubjects.length} subjects needing attention</span></div><p className="analytics-explanation">Topic status history is not stored yet, so topic progress over time is shown as current coverage. Session and task trends use saved timestamps.</p></section>
   </div>;
+}
+
+function AnalyticsGoalsHabits({ user }) {
+  const [goals, setGoals] = useState([]);
+  const [habits, setHabits] = useState([]);
+  const [records, setRecords] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [topicStatuses, setTopicStatuses] = useState({});
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let count = 0;
+    const loaded = () => { count += 1; if (active && count >= 6) setReady(true); };
+    const onError = () => { if (active) setReady(true); };
+    const stops = [
+      subscribeGoals(user.uid, (items) => { if (active) setGoals(items); loaded(); }, onError),
+      subscribeHabits(user.uid, (items) => { if (active) setHabits(items); loaded(); }, onError),
+      subscribeHabitRecords(user.uid, (items) => { if (active) setRecords(items); loaded(); }, onError),
+      subscribeStudySessions(user.uid, (items) => { if (active) setSessions(items); loaded(); }, onError),
+      subscribeStudyPlans(user.uid, (items) => { if (active) setTasks(items); loaded(); }, onError),
+      subscribeSubjects(user.uid, (items) => { if (active) setSubjects(items); loaded(); }, onError),
+    ];
+    return () => { active = false; stops.forEach((stop) => stop()); };
+  }, [user.uid]);
+  useEffect(() => {
+    let active = true;
+    const linked = [...new Set(goals.filter((goal) => goal.measurement === 'topics' && goal.subjectId && goal.topicId).map((goal) => goal.subjectId))];
+    if (!linked.length) { setTopicStatuses({}); return undefined; }
+    import('./subjectStore.js').then(({ getSubjectDetails }) => Promise.all(linked.map((id) => getSubjectDetails(user.uid, id)))).then((details) => {
+      if (!active) return;
+      const next = {};
+      details.filter(Boolean).forEach((subject) => subject.chapters.forEach((chapter) => chapter.topics.forEach((topic) => { next[topic.id] = topic.status; })));
+      setTopicStatuses(next);
+    }).catch(() => { if (active) setTopicStatuses({}); });
+    return () => { active = false; };
+  }, [goals, user.uid]);
+  const today = analyticsDateKey(new Date());
+  const activeGoals = goals.filter((goal) => goal.status === 'active');
+  const progressData = { sessions, tasks, subjects, topicStatuses };
+  const dueHabits = habits.filter((habit) => habitDueToday(habit, records, today));
+  const activeHabitIds = new Set(habits.filter((habit) => habit.status === 'active').map((habit) => habit.id));
+  const completeToday = records.filter((record) => record.date === today && record.status === 'completed' && activeHabitIds.has(record.habitId)).length;
+  const bestStreak = habits.filter((habit) => habit.status === 'active').reduce((best, habit) => Math.max(best, habitStreak(habit, records, today).current), 0);
+  const consistency = habits.filter((habit) => habit.status === 'active').length
+    ? habits.filter((habit) => habit.status === 'active').reduce((sum, habit) => sum + habitConsistency(habit, records, 7, today), 0) / habits.filter((habit) => habit.status === 'active').length : 0;
+  return <section className="analytics-section panel analytics-goals-habits"><div className="analytics-section-heading"><div><h2>Goals and habit rhythm</h2><p>Live progress calculated from your saved study, task, and completion records.</p></div><span><Target size={18} /></span></div>{!ready ? <AnalyticsEmpty title="Loading your goals and habits" detail="Saved progress and consistency will appear here." compact /> : <><div className="analytics-goals-habits-metrics"><div><small>Active goals</small><strong>{activeGoals.length}</strong></div><div><small>Goals in progress</small><strong>{activeGoals.filter((goal) => goalProgress(goal, progressData).percent > 0).length}</strong></div><div><small>Habits completed today</small><strong>{completeToday}</strong></div><div><small>Best current habit streak</small><strong><Flame size={15} /> {bestStreak}</strong></div><div><small>Weekly habit consistency</small><strong>{Math.round(consistency)}%</strong></div></div><div className="analytics-goal-progress-list">{activeGoals.length ? activeGoals.slice(0, 4).map((goal) => { const progress = goalProgress(goal, progressData); return <div key={goal.id}><span><strong>{goal.title}</strong><small>{goal.deadline ? `Due ${goal.deadline}` : goal.category}</small></span><i><em style={{ width: `${progress.percent}%` }} /></i><b>{Math.round(progress.percent)}%</b></div>; }) : <p>No active goals yet. Create one to connect your learning targets with saved progress.</p>}</div><div className="analytics-goals-habits-footer"><span>{dueHabits.length} habit{dueHabits.length === 1 ? '' : 's'} scheduled today · {Math.max(0, dueHabits.length - completeToday)} still planned</span><a href="#/goals">Manage goals <ArrowRight size={13} /></a><a href="#/habits">Review habits <ArrowRight size={13} /></a></div></>}</section>;
 }
 
 function AnalyticsHeading() {
