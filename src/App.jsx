@@ -29,6 +29,8 @@ import {
   loadReadNotificationIds, saveReadNotificationIds,
 } from './notificationLogic.js';
 import { loadNotificationPreferences } from './settingsStore.js';
+import { activateWorkspace, DEFAULT_WORKSPACE, readSavedWorkspaceId } from './workspaceContext.js';
+import { createWorkspace, subscribeWorkspaces } from './workspaceStore.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyPlannerPage = lazy(() => import('./PlannerPage.jsx'));
@@ -121,9 +123,19 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [workspaces, setWorkspaces] = useState([DEFAULT_WORKSPACE]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(DEFAULT_WORKSPACE.id);
+  const [workspacesReady, setWorkspacesReady] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState('');
+  const [workspaceCreateOpen, setWorkspaceCreateOpen] = useState(false);
+  const [workspaceCreateBusy, setWorkspaceCreateBusy] = useState(false);
+  const [workspaceCreateError, setWorkspaceCreateError] = useState('');
   const noticeWrapRef = useRef(null);
   const profileMenuWrapRef = useRef(null);
   const profileMenuTriggerRef = useRef(null);
+  const workspaceMenuWrapRef = useRef(null);
+  const workspaceMenuTriggerRef = useRef(null);
   const browserFiredRef = useRef({ uid: '', ids: new Set() });
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -151,6 +163,7 @@ function App() {
       setMobileOpen(false);
       setNoticeOpen(false);
       setProfileMenuOpen(false);
+      setWorkspaceMenuOpen(false);
       if (nextRoute !== 'verify-email') {
         setAuthError('');
         setAuthSuccess('');
@@ -165,15 +178,21 @@ function App() {
     if (!firebaseConfigured || !auth) {
       setAuthReady(true);
       setProfileReady(true);
+      setWorkspacesReady(true);
       return undefined;
     }
     return onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
+      setWorkspacesReady(false);
       setProfileError('');
       if (!nextUser) {
         setProfile(null);
         setProfileReady(true);
+        setWorkspaces([DEFAULT_WORKSPACE]);
+        setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
+        setWorkspaceError('');
+        setWorkspacesReady(true);
         return;
       }
       setProfileReady(false);
@@ -186,8 +205,40 @@ function App() {
         setProfileError(profileLoadError(error));
         setProfileReady(true);
       });
-    }, () => setAuthReady(true));
+    }, () => { setAuthReady(true); setWorkspaces([DEFAULT_WORKSPACE]); setActiveWorkspaceId(DEFAULT_WORKSPACE.id); setWorkspacesReady(true); });
   }, []);
+
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) {
+      setWorkspaces([DEFAULT_WORKSPACE]);
+      setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
+      setWorkspacesReady(true);
+      return undefined;
+    }
+    let active = true;
+    setWorkspacesReady(false);
+    const stop = subscribeWorkspaces(uid, (items) => {
+      if (!active) return;
+      const savedId = readSavedWorkspaceId(uid);
+      const selectedId = items.some((item) => item.id === savedId) ? savedId : DEFAULT_WORKSPACE.id;
+      setWorkspaces(items);
+      activateWorkspace(uid, selectedId);
+      setActiveWorkspaceId(selectedId);
+      setWorkspaceError('');
+      setWorkspacesReady(true);
+    }, (error) => {
+      if (!active) return;
+      setWorkspaces([DEFAULT_WORKSPACE]);
+      activateWorkspace(uid, DEFAULT_WORKSPACE.id);
+      setActiveWorkspaceId(DEFAULT_WORKSPACE.id);
+      setWorkspaceError(error?.code === 'permission-denied'
+        ? 'Firestore rules need workspace access before additional spaces can be used.'
+        : 'Your workspace list could not be loaded. The Study space is still available.');
+      setWorkspacesReady(true);
+    });
+    return () => { active = false; stop(); };
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!user?.uid) {
@@ -208,7 +259,7 @@ function App() {
     setNotificationDataReady(false);
     setNotificationPlans([]);
     setNotificationExams([]);
-    setReadNotificationIds(loadReadNotificationIds(uid));
+    setReadNotificationIds(loadReadNotificationIds(uid, activeWorkspaceId));
     loadNotificationPreferences(uid).then((value) => {
       if (active) setNotificationPreferences(value);
     }).catch(() => {
@@ -225,7 +276,7 @@ function App() {
       stopExams = subscribeExams(uid, (items) => { if (active) { setNotificationExams(items); examsReady = true; markDataReady(); } }, () => { examsReady = true; markDataReady(); });
     }).catch(() => setNotificationDataReady(true));
     return () => { active = false; stopPlans(); stopExams(); };
-  }, [user?.uid]);
+  }, [user?.uid, activeWorkspaceId]);
 
   useEffect(() => {
     if (!user?.uid) return undefined;
@@ -273,30 +324,60 @@ function App() {
   }, [profileMenuOpen]);
 
   useEffect(() => {
+    if (!workspaceMenuOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (!workspaceMenuWrapRef.current?.contains(event.target)) setWorkspaceMenuOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setWorkspaceMenuOpen(false);
+        workspaceMenuTriggerRef.current?.focus();
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...(workspaceMenuWrapRef.current?.querySelectorAll('[role="menuitemradio"], [role="menuitem"]') || [])];
+      if (!items.length) return;
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement);
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? items.length - 1
+          : event.key === 'ArrowDown' ? (current + 1) % items.length
+            : current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+      items[next].focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [workspaceMenuOpen]);
+
+  useEffect(() => {
     if (!user?.uid || !notificationPreferences.browserNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return undefined;
-    const fired = getBrowserFiredIds(browserFiredRef, user.uid);
+    const fired = getBrowserFiredIds(browserFiredRef, user.uid, activeWorkspaceId);
     const check = () => {
       const current = new Date();
       getBrowserNotificationCandidates({ plans: notificationPlans, exams: notificationExams, preferences: notificationPreferences, now: current }).forEach((item) => {
         if (fired.has(item.id)) return;
         try {
-          new Notification(item.title, { body: item.body, tag: `egiye-${item.id}` });
+          new Notification(item.title, { body: item.body, tag: `egiye-${activeWorkspaceId}-${item.id}` });
           fired.add(item.id);
-          persistBrowserFiredIds(user.uid, fired);
+          persistBrowserFiredIds(user.uid, activeWorkspaceId, fired);
         } catch { /* In-app notifications remain available if the browser blocks a desktop alert. */ }
       });
     };
     check();
     const timer = window.setInterval(check, 30_000);
     return () => window.clearInterval(timer);
-  }, [browserFiredRef, notificationExams, notificationPlans, notificationPreferences, user?.uid]);
+  }, [activeWorkspaceId, browserFiredRef, notificationExams, notificationPlans, notificationPreferences, user?.uid]);
 
   useEffect(() => {
     if (!user?.uid) return undefined;
     let active = true;
     let currentSession = null;
     let notifiedSessionId = '';
-    const notifiedSessions = getBrowserFiredIds(browserFiredRef, user.uid);
+    const notifiedSessions = getBrowserFiredIds(browserFiredRef, user.uid, activeWorkspaceId);
     const originalTitle = document.title;
     let stopSession = () => {};
     import('./studySessionStore.js').then(({ subscribeCurrentStudySession }) => {
@@ -314,12 +395,12 @@ function App() {
         try {
           new Notification('Study duration complete', { body: 'Your countdown ended. You can continue studying or save this session.' });
           notifiedSessions.add(`session:${currentSession.id}`);
-          persistBrowserFiredIds(user.uid, notifiedSessions);
+          persistBrowserFiredIds(user.uid, activeWorkspaceId, notifiedSessions);
         } catch { /* Study Mode shows the in-app timer state. */ }
       }
     }, 1000);
     return () => { active = false; window.clearInterval(interval); stopSession(); if (document.title === 'Countdown complete · Egiye') document.title = originalTitle; };
-  }, [browserFiredRef, notificationPreferences.browserNotifications, notificationPreferences.studyReminders, user?.uid]);
+  }, [activeWorkspaceId, browserFiredRef, notificationPreferences.browserNotifications, notificationPreferences.studyReminders, user?.uid]);
 
   const retryProfileLoad = async () => {
     if (!user || !auth) return;
@@ -468,7 +549,7 @@ function App() {
     setReadNotificationIds((current) => {
       const next = new Set(current);
       next.add(id);
-      if (user?.uid) saveReadNotificationIds(user.uid, next);
+      if (user?.uid) saveReadNotificationIds(user.uid, next, activeWorkspaceId);
       return next;
     });
   };
@@ -476,14 +557,51 @@ function App() {
   const markAllNotificationsRead = () => {
     const next = new Set(notificationItems.map((item) => item.id));
     setReadNotificationIds(next);
-    if (user?.uid) saveReadNotificationIds(user.uid, next);
+    if (user?.uid) saveReadNotificationIds(user.uid, next, activeWorkspaceId);
+  };
+
+  const selectWorkspace = (workspaceId) => {
+    if (!user?.uid || !workspaces.some((item) => item.id === workspaceId)) return;
+    activateWorkspace(user.uid, workspaceId);
+    setActiveWorkspaceId(workspaceId);
+    setReadNotificationIds(loadReadNotificationIds(user.uid, workspaceId));
+    setWorkspaceMenuOpen(false);
+  };
+
+  const handleCreateWorkspace = async (name) => {
+    if (!user?.uid) return;
+    const normalizedName = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 48);
+    if (workspaces.some((item) => item.name.toLocaleLowerCase() === normalizedName.toLocaleLowerCase())) {
+      setWorkspaceCreateError('Choose a name that is different from your other workspaces.');
+      return;
+    }
+    setWorkspaceCreateBusy(true);
+    setWorkspaceCreateError('');
+    try {
+      const saved = await createWorkspace(user.uid, name);
+      setWorkspaces((current) => [
+        ...current.filter((item) => item.id !== saved.id),
+        saved,
+      ].sort((a, b) => a.isDefault ? -1 : b.isDefault ? 1 : String(a.name).localeCompare(String(b.name))));
+      activateWorkspace(user.uid, saved.id);
+      setActiveWorkspaceId(saved.id);
+      setReadNotificationIds(loadReadNotificationIds(user.uid, saved.id));
+      setWorkspaceCreateOpen(false);
+      setWorkspaceMenuOpen(false);
+    } catch (error) {
+      setWorkspaceCreateError(error?.code === 'permission-denied'
+        ? 'Firestore rules need workspace access before another space can be created.'
+        : error?.message || 'The workspace could not be created. Try again.');
+    } finally { setWorkspaceCreateBusy(false); }
   };
 
   const workspaceRoute = sections.some((section) => section.id === route);
+  const activeWorkspace = workspaces.find((item) => item.id === activeWorkspaceId) || DEFAULT_WORKSPACE;
   if ((!authReady || (user && !profileReady && route !== 'verify-email')) && route !== 'home') return <AuthLoading user={user} />;
   // Keep workspace content out of the render tree while the hash redirect runs.
   // The redirect effect alone would allow a brief private-page flash on direct visits.
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
+  if (workspaceRoute && user && !workspacesReady) return <AuthLoading user={user} />;
   if (workspaceRoute && !profileError && !profile?.completed) return <AuthLoading />;
   if (route === 'login' || route === 'register' || route === 'forgot-password') {
     return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} />;
@@ -502,7 +620,19 @@ function App() {
     {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
       <div className="sidebar-head"><Logo /><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
-      <a href="#/dashboard" className="workspace-switch"><span className="workspace-icon">S</span><span><strong>Study space</strong><small>Personal workspace</small></span><ChevronDown size={15} /></a>
+      <div className="workspace-menu-wrap" ref={workspaceMenuWrapRef}>
+        <button ref={workspaceMenuTriggerRef} type="button" className={`workspace-switch ${workspaceMenuOpen ? 'workspace-switch-open' : ''}`} aria-label={`Current workspace: ${activeWorkspace.name}`} aria-haspopup="menu" aria-expanded={workspaceMenuOpen} aria-controls="workspace-menu" onClick={() => { setProfileMenuOpen(false); setWorkspaceMenuOpen((open) => !open); }}>
+          <span className="workspace-icon">{activeWorkspace.name.slice(0, 1).toUpperCase()}</span><span><strong>{activeWorkspace.name}</strong><small>Personal workspace</small></span><ChevronDown size={15} />
+        </button>
+        {workspaceMenuOpen && <div className="workspace-menu" id="workspace-menu" role="menu" aria-label="Your personal workspaces">
+          <div className="workspace-menu-heading">Your personal workspaces</div>
+          {workspaceError && <p className="workspace-menu-error" role="status">{workspaceError}</p>}
+          <div className="workspace-menu-list">{workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === activeWorkspaceId} className={item.id === activeWorkspaceId ? 'workspace-menu-selected' : ''} onClick={() => selectWorkspace(item.id)}>
+            <span className="workspace-menu-icon">{item.name.slice(0, 1).toUpperCase()}</span><span>{item.name}</span>{item.id === activeWorkspaceId && <Check size={15} aria-hidden="true" />}
+          </button>)}</div>
+          <button type="button" className="workspace-menu-create" role="menuitem" onClick={() => { setWorkspaceMenuOpen(false); setWorkspaceCreateError(''); setWorkspaceCreateOpen(true); }}><Plus size={16} /> Create another workspace</button>
+        </div>}
+      </div>
       <div className="nav-caption">YOUR SPACE</div>
       <nav className="side-nav" aria-label="Main navigation">
         {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => setMobileOpen(false)} className={`nav-link ${route === id ? 'nav-active' : ''}`} aria-current={route === id ? 'page' : undefined}>
@@ -532,8 +662,9 @@ function App() {
             </div>}
           </div></div>
       </header>
-      <main className="app-content">{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : route === 'settings' ? <SettingsPageRoute user={user} profile={profile} notificationPreferences={notificationPreferences} preferencesReady={notificationPreferencesReady} onNotificationPreferencesChange={setNotificationPreferences} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
+      <main className="app-content" key={`${user?.uid || ''}:${activeWorkspaceId}`}>{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : route === 'settings' ? <SettingsPageRoute user={user} profile={profile} notificationPreferences={notificationPreferences} preferencesReady={notificationPreferencesReady} onNotificationPreferencesChange={setNotificationPreferences} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
     </div>
+    {workspaceCreateOpen && <WorkspaceCreateDialog busy={workspaceCreateBusy} error={workspaceCreateError} onClose={() => { if (!workspaceCreateBusy) setWorkspaceCreateOpen(false); }} onCreate={handleCreateWorkspace} />}
   </div>;
 }
 
@@ -543,20 +674,49 @@ function readRoute() {
   return value || 'home';
 }
 
-function getBrowserFiredIds(ref, uid) {
-  if (ref.current.uid === uid) return ref.current.ids;
+function WorkspaceCreateDialog({ busy, error, onClose, onCreate }) {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    const onKeyDown = (event) => { if (event.key === 'Escape' && !busy) onClose(); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [busy, onClose]);
+  return <div className="workspace-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <section className="workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title">
+      <header><div><span className="eyebrow">PERSONAL SPACE</span><h2 id="workspace-dialog-title">Create a workspace</h2></div><button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose} disabled={busy}><X size={18} /></button></header>
+      <p>Keep a separate set of subjects, tasks, plans, and study history.</p>
+      <form onSubmit={(event) => { event.preventDefault(); onCreate(name); }}>
+        <label htmlFor="workspace-name">Workspace name</label>
+        <input id="workspace-name" autoFocus required minLength="1" maxLength="48" value={name} onChange={(event) => setName(event.target.value)} placeholder="For example, Biology exam prep" />
+        {error && <div className="workspace-dialog-error" role="alert">{error}</div>}
+        <div className="workspace-dialog-actions"><button type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="workspace-dialog-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle size={15} className="auth-spinner" /> Creating…</> : <><Plus size={15} /> Create workspace</>}</button></div>
+      </form>
+    </section>
+  </div>;
+}
+
+function getBrowserFiredIds(ref, uid, workspaceId = DEFAULT_WORKSPACE.id) {
+  const scope = `${uid}:${workspaceId}`;
+  if (ref.current.uid === scope) return ref.current.ids;
   const ids = new Set();
+  const key = browserAlertStorageKey(uid, workspaceId);
   try {
-    const stored = JSON.parse(localStorage.getItem(`egiye-browser-alerts-${uid}`) || '[]');
+    const stored = JSON.parse(localStorage.getItem(key) || '[]');
     if (Array.isArray(stored)) stored.forEach((item) => { if (typeof item === 'string') ids.add(item); });
   } catch { /* Alerts remain deduplicated for this visit. */ }
-  ref.current = { uid, ids };
+  ref.current = { uid: scope, ids };
   return ids;
 }
 
-function persistBrowserFiredIds(uid, ids) {
-  try { localStorage.setItem(`egiye-browser-alerts-${uid}`, JSON.stringify([...ids].slice(-300))); }
+function persistBrowserFiredIds(uid, workspaceId, ids) {
+  try { localStorage.setItem(browserAlertStorageKey(uid, workspaceId), JSON.stringify([...ids].slice(-300))); }
   catch { /* The in-memory set still prevents repeats for this visit. */ }
+}
+
+function browserAlertStorageKey(uid, workspaceId) {
+  return workspaceId === DEFAULT_WORKSPACE.id
+    ? `egiye-browser-alerts-${uid}`
+    : `egiye-browser-alerts-${uid}-${workspaceId}`;
 }
 
 function localDateKey(value) {

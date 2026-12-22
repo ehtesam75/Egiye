@@ -67,3 +67,23 @@ test('allows owners to access existing feature collections and nested records', 
   await assertFails(getDoc(doc(otherUser, 'users/student-a/subjects/subject-a/chapters/chapter-a/topics/topic-a')));
   await assertFails(getDoc(doc(otherUser, 'users/student-a/studyPlans/plan-a/progressHistory/history-a')));
 });
+
+test('keeps each personal workspace owner-only and separates workspace data paths', async () => {
+  const owner = environment.authenticatedContext('student-a').firestore();
+  const otherUser = environment.authenticatedContext('student-b').firestore();
+  const firstWorkspace = doc(owner, 'users/student-a/workspaces/workspace-one');
+  const secondWorkspace = doc(owner, 'users/student-a/workspaces/workspace-two');
+
+  await assertSucceeds(setDoc(firstWorkspace, { name: 'Biology' }));
+  await assertSucceeds(setDoc(secondWorkspace, { name: 'Exam prep' }));
+
+  const firstTask = doc(owner, 'users/student-a/workspaces/workspace-one/studyPlans/task-one');
+  const secondTask = doc(owner, 'users/student-a/workspaces/workspace-two/studyPlans/task-two');
+  await assertSucceeds(setDoc(firstTask, { title: 'Review cells' }));
+  await assertSucceeds(setDoc(secondTask, { title: 'Practice past papers' }));
+  await assertSucceeds(getDoc(firstTask));
+  await assertSucceeds(getDoc(secondTask));
+  await assertFails(getDoc(doc(otherUser, 'users/student-a/workspaces/workspace-one')));
+  await assertFails(getDoc(doc(otherUser, 'users/student-a/workspaces/workspace-one/studyPlans/task-one')));
+  await assertFails(setDoc(doc(otherUser, 'users/student-a/workspaces/workspace-one/studyPlans/foreign-task'), { title: 'No access' }));
+});

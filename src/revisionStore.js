@@ -4,11 +4,12 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { addLocalDays, localDateKey, nextReviewSchedule, recallRatings } from './revisionLogic.js';
+import { workspaceDataCollection } from './workspaceContext.js';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
   if (!uid) throw new Error('Sign in to manage revision and flashcards.');
-  return collection(db, 'users', uid, name);
+  return workspaceDataCollection(db, uid, name);
 }
 function revisionRef(uid, id) { return doc(userCollection(uid, 'revisionRecords'), id); }
 function deckRef(uid, id) { return doc(userCollection(uid, 'flashcardDecks'), id); }

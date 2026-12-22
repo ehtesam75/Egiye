@@ -1,8 +1,9 @@
-import { collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from './firestoreClient.js';
 import { storage } from './storageClient.js';
 import { fileExtension, maxResourceFileBytes, mimeTypeForExtension, validateResourceFile } from './resourceLogic.js';
+import { getActiveWorkspaceId, workspaceDataCollection } from './workspaceContext.js';
 
 function requireStorage() {
   if (!storage) throw new Error('Firebase Storage is not configured.');
@@ -13,9 +14,12 @@ function requireStorage() {
 export async function uploadPrivateResource(uid, file, values, onProgress = () => {}) {
   const activeStorage = requireStorage();
   validateResourceFile(file);
-  const resourceCollection = collection(db, 'users', uid, 'resources');
+  const workspaceId = getActiveWorkspaceId(uid);
+  const resourceCollection = workspaceDataCollection(db, uid, 'resources');
   const resourceDocument = doc(resourceCollection);
-  const storagePath = `users/${uid}/resources/${resourceDocument.id}`;
+  const storagePath = workspaceId === 'default'
+    ? `users/${uid}/resources/${resourceDocument.id}`
+    : `users/${uid}/workspaces/${workspaceId}/resources/${resourceDocument.id}`;
   const fileRef = ref(activeStorage, storagePath);
   const contentType = mimeTypeForExtension(fileExtension(file.name));
   try {

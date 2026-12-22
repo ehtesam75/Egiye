@@ -5,6 +5,7 @@ import {
 import { db } from './firestoreClient.js';
 import { isTopicComplete } from './subjectProgress.js';
 import { addLocalDays, localDateKey } from './revisionLogic.js';
+import { workspaceDataCollection } from './workspaceContext.js';
 
 export const topicStatuses = ['Not Started', 'In Progress', 'Completed', 'Needs Revision', 'Mastered'];
 export const priorities = ['Low', 'Medium', 'High'];
@@ -18,11 +19,11 @@ function requireDb() {
 }
 
 function subjectsPath(uid) {
-  return collection(requireDb(), 'users', uid, 'subjects');
+  return workspaceDataCollection(requireDb(), uid, 'subjects');
 }
 
 function subjectPath(uid, subjectId) {
-  return doc(requireDb(), 'users', uid, 'subjects', subjectId);
+  return doc(subjectsPath(uid), subjectId);
 }
 
 function chaptersPath(uid, subjectId) {

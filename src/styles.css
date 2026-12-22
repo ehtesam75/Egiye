@@ -95,3 +95,39 @@
 .account-menu-divider{height:1px;margin:5px 4px;background:#edf0eb}
 .account-menu>button{color:#875b52}
 .account-menu>button svg{color:#a16c61}
+
+/* Personal workspace switcher */
+.workspace-menu-wrap{position:relative;margin:3px 0 25px}
+.workspace-switch{width:100%;margin:0;color:#334439;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.workspace-switch:hover,.workspace-switch-open{border-color:#d5e2d4;background:#fbfdf9}
+.workspace-switch>svg{flex:none;color:#89958c;transition:transform .15s}
+.workspace-switch-open>svg{transform:rotate(180deg)}
+.workspace-menu{position:absolute;top:calc(100% + 8px);left:0;z-index:30;width:100%;max-height:min(390px,calc(100vh - 120px));display:flex;flex-direction:column;padding:7px;border:1px solid #e5ebe3;border-radius:8px;background:#fff;box-shadow:0 12px 32px #273d3021}
+.workspace-menu-heading{padding:8px 9px;color:#899389;font-size:var(--font-caption);font-weight:600}
+.workspace-menu-list{display:grid;gap:2px;overflow-y:auto}
+.workspace-menu-list>button,.workspace-menu-create{width:100%;min-height:40px;display:flex;align-items:center;gap:9px;padding:7px 8px;border:0;border-radius:5px;background:transparent;color:#536456;font:500 var(--font-small) 'DM Sans',Arial,sans-serif;text-align:left;cursor:pointer}
+.workspace-menu-list>button:hover,.workspace-menu-create:hover{background:#f3f6f1;color:#315f40}
+.workspace-menu-list>button.workspace-menu-selected{background:#edf4eb;color:#315f40}
+.workspace-menu-icon{width:25px;height:25px;display:grid;place-items:center;flex:none;border-radius:5px;background:#e7efe7;color:#427554;font:var(--font-caption) var(--serif)}
+.workspace-menu-list>button>span:nth-child(2){min-width:0;overflow:hidden;flex:1;text-overflow:ellipsis;white-space:nowrap}
+.workspace-menu-list>button>svg{flex:none;color:#56815d}
+.workspace-menu-list>button:focus-visible,.workspace-menu-create:focus-visible{outline:3px solid #9fc7ae;outline-offset:1px}
+.workspace-menu-create{min-height:41px;margin-top:5px;padding:8px 9px;border-top:1px solid #edf0eb;border-radius:0 0 5px 5px;color:#3d704c}
+.workspace-menu-error{margin:5px 6px 8px;padding:8px;border-radius:5px;background:#fbf3e9;color:#8c6a40;font-size:var(--font-caption);line-height:1.45}
+.workspace-dialog-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;background:#1e2b2380}
+.workspace-dialog{width:min(440px,100%);padding:22px;border:1px solid #e5ebe3;border-radius:10px;background:#fff;box-shadow:0 20px 60px #17261c40}
+.workspace-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.workspace-dialog>header h2{margin:5px 0 0;color:#34463a;font:400 var(--font-heading-sm)/1.25 var(--serif)}
+.workspace-dialog>p{margin:11px 0 18px;color:#77847a;font-size:var(--font-small);line-height:1.6}
+.workspace-dialog form{display:grid;gap:8px}
+.workspace-dialog form>label{color:#526255;font-size:var(--font-small);font-weight:600}
+.workspace-dialog form>input{width:100%;min-height:42px;padding:9px 11px;border:1px solid #dfe7dd;border-radius:5px;background:#fff;color:#35483a;font:var(--font-body) 'DM Sans',Arial,sans-serif}
+.workspace-dialog form>input:focus-visible{outline:3px solid #9fc7ae;outline-offset:1px}
+.workspace-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.workspace-dialog-actions>button{min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 12px;border:1px solid #dfe7dd;border-radius:5px;background:#fff;color:#637367;font:600 var(--font-small) 'DM Sans',Arial,sans-serif;cursor:pointer}
+.workspace-dialog-actions>button:hover:not(:disabled){background:#f6f8f4}
+.workspace-dialog-actions>button:disabled{opacity:.6;cursor:not-allowed}
+.workspace-dialog-actions>.workspace-dialog-submit{border-color:#3f7952;background:#3f7952;color:#fff}
+.workspace-dialog-actions>.workspace-dialog-submit:hover:not(:disabled){border-color:#315f40;background:#315f40}
+.workspace-dialog-error{padding:9px 10px;border:1px solid #efd9d5;border-radius:5px;background:#fbf0ee;color:#914b42;font-size:var(--font-small);line-height:1.5}
+@media(max-width:420px){.workspace-dialog{padding:18px}.workspace-dialog-actions{align-items:stretch;flex-direction:column-reverse}.workspace-dialog-actions>button{width:100%}}

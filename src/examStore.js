@@ -4,11 +4,12 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { defaultGradeScale, gradeForPercentage, resultPercentage } from './examLogic.js';
+import { workspaceDataCollection } from './workspaceContext.js';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
   if (!uid) throw new Error('Sign in to manage examinations.');
-  return collection(db, 'users', uid, name);
+  return workspaceDataCollection(db, uid, name);
 }
 function examsCollection(uid) { return userCollection(uid, 'exams'); }
 function examRef(uid, id) { return doc(examsCollection(uid), id); }

@@ -3,11 +3,12 @@ import {
   serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
+import { workspaceDataCollection } from './workspaceContext.js';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
   if (!uid) throw new Error('Sign in to manage goals and habits.');
-  return collection(db, 'users', uid, name);
+  return workspaceDataCollection(db, uid, name);
 }
 function goalRef(uid, id) { return doc(userCollection(uid, 'goals'), id); }
 function habitRef(uid, id) { return doc(userCollection(uid, 'habits'), id); }

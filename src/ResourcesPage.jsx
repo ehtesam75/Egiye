@@ -11,6 +11,7 @@ import {
   saveResourceDetails, subscribeFolders, subscribeNotes, subscribeResources,
   toggleNoteFlag, toggleResourceBookmark, uploadResource,
 } from './resourcesStore.js';
+import { getActiveWorkspaceId } from './workspaceContext.js';
 import './resources.css';
 
 const emptyResource = (type = 'link', folderId = '') => ({ type, name: '', url: '', description: '', tags: '', folderId, bookmarked: false, subjectId: '', subjectName: '', chapterId: '', chapterName: '', topicId: '', topicName: '' });
@@ -256,7 +257,9 @@ function ContextFields({ value, update, subjects, chapters, topics }) {
 }
 
 function NoteEditor({ uid, initial, folders, subjects, topicOptions, busy, onClose, onSave, onDelete }) {
-  const draftKey = `egiye-note-draft-${uid}-${initial.id || `new-${initial.subjectId || 'general'}-${initial.chapterId || ''}-${initial.topicId || ''}`}`;
+  const workspaceId = getActiveWorkspaceId(uid);
+  const workspaceDraftPart = workspaceId === 'default' ? '' : `${workspaceId}-`;
+  const draftKey = `egiye-note-draft-${uid}-${workspaceDraftPart}${initial.id || `new-${initial.subjectId || 'general'}-${initial.chapterId || ''}-${initial.topicId || ''}`}`;
   const loadedDraft = useMemo(() => { try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { return null; } }, [draftKey]);
   const [value, setValue] = useState(() => ({ ...emptyNote(), ...initial, ...(loadedDraft || {}) }));
   const [noteId, setNoteId] = useState(initial.id || '');

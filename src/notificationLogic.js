@@ -112,18 +112,24 @@ export function getBrowserNotificationCandidates({ plans = [], exams = [], prefe
   return candidates;
 }
 
-export function loadReadNotificationIds(uid) {
+export function loadReadNotificationIds(uid, workspaceId = 'default') {
   try {
-    const value = JSON.parse(localStorage.getItem(`egiye-notification-read-${uid}`) || '[]');
+    const value = JSON.parse(localStorage.getItem(workspaceNotificationKey(uid, workspaceId)) || '[]');
     return new Set(Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
   } catch {
     return new Set();
   }
 }
 
-export function saveReadNotificationIds(uid, ids) {
-  try { localStorage.setItem(`egiye-notification-read-${uid}`, JSON.stringify([...ids])); }
+export function saveReadNotificationIds(uid, ids, workspaceId = 'default') {
+  try { localStorage.setItem(workspaceNotificationKey(uid, workspaceId), JSON.stringify([...ids])); }
   catch { /* The notification list remains usable for this visit. */ }
+}
+
+function workspaceNotificationKey(uid, workspaceId) {
+  return workspaceId === 'default'
+    ? `egiye-notification-read-${uid}`
+    : `egiye-notification-read-${uid}-${workspaceId}`;
 }
 
 function localDateKey(value) {

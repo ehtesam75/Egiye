@@ -5,6 +5,7 @@ import {
 import { db } from './firestoreClient.js';
 import { taskAchievement } from './taskProgress.js';
 import { advancePomodoroSnapshot, sessionDurations } from './sessionClock.js';
+import { workspaceDataCollection } from './workspaceContext.js';
 
 const modes = ['stopwatch', 'countdown', 'pomodoro'];
 const interruptionCategories = ['Phone interruption', 'Social media', 'Conversation', 'Unplanned break', 'Other'];
@@ -12,7 +13,7 @@ const interruptionCategories = ['Phone interruption', 'Social media', 'Conversat
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
   if (!uid) throw new Error('Sign in to access study sessions.');
-  return collection(db, 'users', uid, name);
+  return workspaceDataCollection(db, uid, name);
 }
 
 function sessionCollection(uid) { return userCollection(uid, 'studySessions'); }

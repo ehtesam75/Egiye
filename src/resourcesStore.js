@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile } from './resourceLogic.js';
+import { workspaceDataCollection } from './workspaceContext.js';
 
 export { acceptedResourceExtensions, maxResourceFileBytes, validateResourceFile };
 export const resourceStorageUnavailableMessage = 'Private file uploads, previews, and downloads require Firebase Cloud Storage, which is not available on the Spark plan. Links, notes, and saved file details remain available.';
@@ -11,7 +12,7 @@ export const resourceStorageUnavailableMessage = 'Private file uploads, previews
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
   if (!uid) throw new Error('Sign in to manage your resources.');
-  return collection(db, 'users', uid, name);
+  return workspaceDataCollection(db, uid, name);
 }
 function resourcesCollection(uid) { return userCollection(uid, 'resources'); }
 function foldersCollection(uid) { return userCollection(uid, 'folders'); }
