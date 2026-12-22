@@ -120,7 +120,9 @@ The app uses Firebase Authentication (email/password and optional Google) and Cl
 
 ## Firebase Hosting deployment
 
-The repository's `.firebaserc` selects the existing project `egiye-7f736`. The expected project-ID Hosting URL is `https://egiye-7f736.web.app` (and its Firebase domain is `https://egiye-7f736.firebaseapp.com`); confirm the existing Hosting site in Firebase Console before publishing. Firebase stopped automatically creating a default Hosting site for new projects on October 15, 2026, so the site ID can only be confirmed with authenticated project access.
+The repository's `.firebaserc` selects the existing project `egiye-7f736` and maps the Hosting target `egiye` to the existing project's `egiye` site. Its Firebase-provided URL is `https://egiye.web.app` (also available as `https://egiye.firebaseapp.com`). The default site `egiye-7f736` remains in the same project; the Hosting target ensures the deploy command publishes Egiye to `egiye.web.app`.
+
+At the last Authentication check, `egiye.web.app` was not an authorized domain. This Hosting configuration does not change Authentication. Email action links and OAuth redirect flows on the new domain may require it to be added under Firebase Authentication → Settings → Authorized domains before those flows can work. Firebase requires redirect and email action-link domains to be authorized; see the [Authentication troubleshooting guide](https://firebase.google.com/docs/auth/faq-and-troubleshooting).
 
 Use Node.js 22 or later for the Firebase CLI and the production build. Install dependencies, build, and preview locally:
 
@@ -145,7 +147,7 @@ npm run build
 npm run test:hosting
 ```
 
-The Hosting Emulator tests check the app shell, built asset delivery, cache and security headers, hash-route refresh behavior, and that local environment/configuration/rules files are not served. Both emulator test commands use the `demo-egiye` project ID and do not deploy or modify production services.
+The Hosting Emulator tests check the app shell, built asset delivery, cache and security headers, hash-route refresh behavior, and that local environment/configuration/rules files are not served. Firestore rules tests use the isolated `demo-egiye` project. Hosting tests use the local emulator with the `egiye` deploy target mapping; they do not publish or modify production services.
 
 After reviewing the generated build and confirming the Hosting site ID, authenticate the Firebase CLI for the existing project and deploy only Hosting:
 

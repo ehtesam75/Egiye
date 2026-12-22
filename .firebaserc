@@ -1,5 +1,15 @@
 {
   "projects": {
     "default": "egiye-7f736"
-  }
+  },
+  "targets": {
+    "egiye-7f736": {
+      "hosting": {
+        "egiye": [
+          "egiye"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

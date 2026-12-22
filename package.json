@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:rules": "npx --yes firebase-tools@16.0.1 emulators:exec --only firestore --project demo-egiye -- \"node --test tests/firestore.rules.test.js\"",
-    "test:hosting": "npx --yes firebase-tools@16.0.1 emulators:exec --only hosting --project demo-egiye -- \"node --test tests/hosting-emulator.test.js\""
+    "test:hosting": "npx --yes firebase-tools@16.0.1 emulators:exec --only hosting:egiye --project egiye-7f736 -- \"node --test tests/hosting-emulator.test.js\""
   },
   "dependencies": {
     "firebase": "^13.5.1",
