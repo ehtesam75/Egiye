@@ -895,8 +895,6 @@ function LandingPage({ logoHref = '#/' }) {
         </div>
       </section>
 
-      <section className="public-ribbon" aria-label="Egiye learning cycle"><span>A CLEARER STUDY ROUTINE</span><div><i><CalendarDays size={16} /> A plan you can follow</i><b>→</b><i><Check size={16} /> Work you can track</i><b>→</b><i><TrendingUp size={16} /> Progress you can learn from</i></div></section>
-
       <section className="public-section steps-section" id="how-it-works" aria-labelledby="steps-heading">
         <div className="section-heading"><div><div className="public-eyebrow">A SIMPLE LEARNING LOOP</div><h2 id="steps-heading">A better routine, <em>step by step.</em></h2></div><p>Connect the work you plan with the work you complete, then use what you learn to plan the next week.</p></div>
         <div className="steps-grid">{steps.map(({ number, type, icon: Icon, title, text }) => <article className="step-card" key={number}><div className="step-card-head"><span className="step-number">{number}</span><span className="step-icon"><Icon size={18} /></span></div><StepIllustration type={type} /><h3>{title}</h3><p>{text}</p></article>)}</div>
@@ -922,7 +920,7 @@ function LandingPage({ logoHref = '#/' }) {
     </main>
 
     <footer className="public-footer">
-      <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Better. Learn Better. Move Forward.</span></div>
+      <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Smarter. Learn Better. Move Forward.</span></div>
         <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}{linkTo('about','About')}<a href="#/login">Login</a><a href="#/register">Get Started Free</a></div>
       </div>
       <div className="footer-legal-notes"><div><a href="#/privacy">Privacy Policy</a><a href="#/terms">Terms &amp; Conditions</a><span>© {new Date().getFullYear()} Egiye</span></div></div>
@@ -1129,7 +1127,7 @@ function Dashboard({ user, profile }) {
       <DashboardAction icon={Target} title="Manage goals and habits" description="Targets, milestones and study rhythm" href="#/goals" />
       <DashboardAction icon={TrendingUp} title="View Analytics" description="Compare study time and progress" href="#/analytics" />
     </div><p className="dashboard-actions-note">Plan activities in your calendar, then record actual progress in My Tasks.</p></section>
-    <footer className="dash-footer"><span>Keep showing up for yourself.</span><span>Egiye · Plan Better. Learn Better. Move Forward.</span></footer>
+    <footer className="dash-footer"><span>Keep showing up for yourself.</span><span>Egiye · Plan Smarter. Learn Better. Move Forward.</span></footer>
   </div>;
 }
 
@@ -1331,7 +1329,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
   const description = isRegister ? 'Create an account and make room for progress.' : isForgot ? 'We’ll email you a secure link to choose a new password.' : 'Sign in to pick up where you left off.';
   const resetMessage = resetComplete ? 'Your password was reset. You can now sign in with your new password.' : '';
 
-  return <div className="auth-page"><div className="auth-side"><a href="#/" className="auth-back"><ArrowLeft size={16} /> Back to home</a><div className="auth-art"><span className="auth-sun" /><span className="auth-line line-a" /><span className="auth-line line-b" /><span className="auth-plant">✳</span><span className="auth-quote">“Progress happens<br />one step at a time.”</span><span className="auth-quote-caption">A reminder from Egiye</span></div><div className="auth-side-foot">Plan Better. Learn Better. Move Forward.</div></div>
+  return <div className="auth-page"><div className="auth-side"><a href="#/" className="auth-back"><ArrowLeft size={16} /> Back to home</a><div className="auth-art"><span className="auth-sun" /><span className="auth-line line-a" /><span className="auth-line line-b" /><span className="auth-plant">✳</span><span className="auth-quote">“Progress happens<br />one step at a time.”</span><span className="auth-quote-caption">A reminder from Egiye</span></div><div className="auth-side-foot">Plan Smarter. Learn Better. Move Forward.</div></div>
     <main className="auth-main"><div className="auth-form-wrap"><Logo href={logoHref} /><div className="auth-heading"><div className="eyebrow">A SPACE FOR YOUR NEXT STEP</div><h1>{title}</h1><p>{description}</p></div>
       {!configured && <div className="auth-config-notice" role="status"><CircleHelp size={17} /><span><strong>Firebase setup required.</strong> Add your web app values to <code>.env.local</code> to enable account access.</span></div>}
       <form onSubmit={submit} noValidate>
@@ -1341,7 +1339,6 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
         {isRegister && <label>Confirm password<div className="input-wrap"><LockKeyhole size={17} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Enter your password again" autoComplete="new-password" minLength="8" required disabled={loading || !configured} /></div></label>}
         {isLogin && <div className="auth-form-row"><label className="remember"><input type="checkbox" name="remember" defaultChecked disabled={loading || !configured} /> Keep me signed in</label><a href="#/forgot-password">Forgot password?</a></div>}
         {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I agree to Egiye’s <a href="#/terms">Terms &amp; Conditions</a> and acknowledge the <a href="#/privacy">Privacy Policy</a>.</span></label>}
-        {isLogin && <div className="auth-demo-note">Your session is stored securely by Firebase. Uncheck “Keep me signed in” to use a session-only login.</div>}
         <button className="primary-button auth-submit" type="submit" disabled={loading || !configured}>{loading ? <><LoaderCircle size={16} className="auth-spinner" /> Please wait…</> : <>{isForgot ? 'Send reset link' : isLogin ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>}</button>
         {localError && <span className="auth-local-error" role="alert">{localError}</span>}
         {error && <div className="form-message auth-error" role="alert"><CircleHelp size={16} />{error}</div>}
@@ -1350,7 +1347,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
       {isLogin && configured && <><div className="auth-divider"><span>or</span></div><button type="button" className="google-button" onClick={onGoogle} disabled={loading}><GoogleMark /> Continue with Google</button></>}
       <div className="auth-switch">{isLogin ? <>New to Egiye? <a href="#/register">Create an account</a></> : isRegister ? <>Already have an account? <a href="#/login">Sign in</a></> : <>Remembered your password? <a href="#/login">Back to sign in</a></>}</div>
       <div className="auth-legal">Account access is protected by Firebase Authentication. Read our <a href="#/privacy">Privacy Policy</a> and <a href="#/terms">Terms &amp; Conditions</a>.</div>
-    </div><div className="auth-mobile-foot"><Logo href={logoHref} /><span>Plan Better. Learn Better. Move Forward.</span></div></main>
+    </div><div className="auth-mobile-foot"><Logo href={logoHref} /><span>Plan Smarter. Learn Better. Move Forward.</span></div></main>
   </div>;
 }
 

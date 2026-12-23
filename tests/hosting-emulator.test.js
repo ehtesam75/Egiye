@@ -8,7 +8,7 @@ test('serves the production entry point and hash-routed app shell', async () => 
   const html = await response.text();
 
   assert.equal(response.status, 200);
-  assert.match(html, /<title>Egiye — Plan Better\. Learn Better\.<\/title>/);
+  assert.match(html, /<title>Egiye — Plan Smarter\. Learn Better\. Move Forward\.<\/title>/);
   assert.match(html, /<div id="root"><\/div>/);
   assert.match(response.headers.get('cache-control') || '', /no-cache/);
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -43,6 +43,6 @@ test('uses the same app shell for a hash route refresh', async () => {
   const html = await response.text();
 
   assert.equal(response.status, 200);
-  assert.match(html, /<title>Egiye — Plan Better\. Learn Better\.<\/title>/);
+  assert.match(html, /<title>Egiye — Plan Smarter\. Learn Better\. Move Forward\.<\/title>/);
   assert.match(html, /<div id="root"><\/div>/);
 });
