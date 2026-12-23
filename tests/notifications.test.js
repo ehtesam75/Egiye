@@ -34,6 +34,22 @@ test('notification preferences control inbox categories', () => {
   assert.deepEqual(items.map((item) => item.kind), ['exam']);
 });
 
+test('limits overdue tasks so a large backlog cannot hide current reminders', () => {
+  const now = new Date(2026, 4, 5, 8, 0);
+  const plans = Array.from({ length: 35 }, (_, index) => ({
+    id: `old-${index}`,
+    kind: 'task',
+    title: `Old task ${index}`,
+    deadline: new Date(Date.UTC(2026, 4, 4 - index)).toISOString().slice(0, 10),
+    taskStatus: 'Not Started',
+  }));
+  plans.push({ id: 'due-today', kind: 'task', title: 'Due today', deadline: '2026-05-05', taskStatus: 'Not Started' });
+
+  const items = createNotificationFeed({ now, plans });
+  assert.equal(items.filter((item) => item.kind === 'deadline' && item.date.slice(0, 10) < '2026-05-05').length, 10);
+  assert.ok(items.some((item) => item.id === 'deadline:due-today:2026-05-05'));
+});
+
 test('browser alerts are produced only within enabled reminder windows', () => {
   const now = new Date(2026, 4, 5, 9, 45);
   const plans = [

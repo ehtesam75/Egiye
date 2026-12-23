@@ -7,6 +7,12 @@ export function dateKey(date = new Date()) {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 }
 
+export function nextGoalCompletionTimestamp(previousStatus, nextStatus, previousTimestamp, createTimestamp) {
+  if (nextStatus !== 'completed') return null;
+  if (previousStatus === 'completed' && previousTimestamp != null) return previousTimestamp;
+  return createTimestamp();
+}
+
 export function goalAchievement(goal, { sessions = [], tasks = [], subjects = [], topicStatuses = {}, revisionRecords = [], exams = [], examResults = [], examSyllabus = [] } = {}) {
   const target = Math.max(0, Number(goal.targetValue || 0));
   if (goal.measurement === 'manual') return Math.min(target, Math.max(0, Number(goal.manualValue || 0)));
@@ -84,7 +90,8 @@ export function weekStartKey(date) {
 
 export function habitWeekCount(habit, records, date) {
   const weekStart = weekStartKey(date);
-  return records.filter((record) => record.habitId === habit.id && record.status === 'completed' && weekStartKey(record.date) === weekStart).length;
+  return records.filter((record) => isHabitRecordInRange(habit, record)
+    && record.status === 'completed' && weekStartKey(record.date) === weekStart).length;
 }
 
 export function habitDueToday(habit, records, today = dateKey()) {
@@ -98,7 +105,7 @@ export function habitStreak(habit, records, today = dateKey()) {
   const intentional = new Set(records.filter((record) => record.habitId === habit.id && ['rest', 'excused'].includes(record.status)).map((record) => record.date));
   if (habit.frequency === 'weekly') {
     const counts = new Map();
-    records.filter((record) => record.habitId === habit.id && record.status === 'completed').forEach((record) => {
+    records.filter((record) => isHabitRecordInRange(habit, record) && record.status === 'completed').forEach((record) => {
       const week = weekStartKey(record.date); counts.set(week, (counts.get(week) || 0) + 1);
     });
     const target = Math.max(1, Number(habit.targetPerWeek || 1));
@@ -109,7 +116,7 @@ export function habitStreak(habit, records, today = dateKey()) {
     let longest = 0, run = 0;
     const weeks = [...counts.keys()].sort();
     for (let index = 0; index < weeks.length; index += 1) {
-      const consecutive = index > 0 && (new Date(`${weeks[index]}T12:00:00`) - new Date(`${weeks[index - 1]}T12:00:00`)) / 86400000 === 7;
+      const consecutive = index > 0 && calendarDaysBetween(weeks[index - 1], weeks[index]) === 7;
       run = (consecutive ? run : 0) + (counts.get(weeks[index]) >= target ? 1 : 0);
       longest = Math.max(longest, run);
     }
@@ -146,6 +153,14 @@ export function habitStreak(habit, records, today = dateKey()) {
   return { current, longest };
 }
 
+function calendarDaysBetween(first, last) {
+  const toUtcDay = (value) => {
+    const [year, month, day] = value.split('-').map(Number);
+    return Date.UTC(year, month - 1, day);
+  };
+  return (toUtcDay(last) - toUtcDay(first)) / 86400000;
+}
+
 export function habitConsistency(habit, records, days = 30, today = dateKey()) {
   if (habit.frequency === 'weekly') {
     const target = Math.max(1, Number(habit.targetPerWeek || 1));
@@ -154,7 +169,10 @@ export function habitConsistency(habit, records, days = 30, today = dateKey()) {
     for (let offset = 0; offset < Math.ceil(days / 7); offset += 1) {
       const date = new Date(todayDate); date.setDate(date.getDate() - offset * 7);
       const start = weekStartKey(date);
-      const count = records.filter((item) => item.habitId === habit.id && item.status === 'completed' && weekStartKey(item.date) === start).length;
+      const end = new Date(`${start}T12:00:00`); end.setDate(end.getDate() + 6);
+      if (dateKey(end) < (habit.startDate || '0000-00-00') || (habit.endDate && start > habit.endDate)) continue;
+      const count = records.filter((item) => isHabitRecordInRange(habit, item)
+        && item.status === 'completed' && weekStartKey(item.date) === start).length;
       if (count > 0 || offset > 0) { weeks += 1; if (count >= target) achieved += 1; }
     }
     return weeks ? achieved / weeks * 100 : 0;
@@ -171,6 +189,11 @@ export function habitConsistency(habit, records, days = 30, today = dateKey()) {
     if (record?.status === 'completed') done += 1;
   }
   return scheduled ? done / scheduled * 100 : 0;
+}
+
+function isHabitRecordInRange(habit, record) {
+  return record.habitId === habit.id && record.date >= (habit.startDate || '0000-00-00')
+    && (!habit.endDate || record.date <= habit.endDate);
 }
 
 export function isHabitAutoSuggested(habit, sessions, records, date = dateKey(), revisionRecords = []) {

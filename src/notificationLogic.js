@@ -32,7 +32,12 @@ export function createNotificationFeed({ plans = [], exams = [], preferences = d
   }
 
   if (settings.deadlineReminders) {
-    plans.filter((plan) => isTaskOpen(plan) && plan.deadline && plan.deadline <= addDaysKey(today, 7))
+    const openTasks = plans.filter((plan) => isTaskOpen(plan) && plan.deadline && plan.deadline <= addDaysKey(today, 7));
+    const overdueTasks = openTasks.filter((plan) => plan.deadline < today)
+      .sort((a, b) => b.deadline.localeCompare(a.deadline) || String(a.id).localeCompare(String(b.id)))
+      .slice(0, 10);
+    const upcomingTasks = openTasks.filter((plan) => plan.deadline >= today);
+    [...overdueTasks, ...upcomingTasks]
       .forEach((plan) => {
         const overdue = plan.deadline < today;
         items.push({

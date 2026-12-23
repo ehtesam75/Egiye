@@ -46,6 +46,12 @@ export function isTaskCompleted(plan = {}) {
   return taskStatus(plan) === 'Completed';
 }
 
+export function nextCompletionTimestamp(previousStatus, nextStatus, previousTimestamp, createTimestamp) {
+  if (nextStatus !== 'Completed') return null;
+  if (previousStatus === 'Completed' && previousTimestamp != null) return previousTimestamp;
+  return createTimestamp();
+}
+
 function clampPercent(value) {
   return Math.max(0, Math.min(100, Math.round(value * 10) / 10));
 }

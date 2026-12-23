@@ -55,7 +55,7 @@ export function topicRecallSummary(revisionRecords = [], flashcardReviews = []) 
 
 export function revisionConsistency(records = [], days = 30, today = localDateKey()) {
   const start = addLocalDays(today, -(Math.max(1, days) - 1));
-  const inWindow = records.filter((item) => item.scheduledDate >= start && item.scheduledDate <= today && item.kind === 'topic');
+  const inWindow = records.filter((item) => item.kind === 'topic' && item.status !== 'rescheduled' && item.scheduledDate >= start && item.scheduledDate <= today);
   const completed = inWindow.filter((item) => item.status === 'completed').length;
   return { completed, scheduled: inWindow.length, percentage: inWindow.length ? completed / inWindow.length * 100 : 0 };
 }

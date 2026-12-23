@@ -19,6 +19,12 @@ export function activateWorkspace(uid, workspaceId) {
   catch { /* The current workspace remains active for this visit. */ }
 }
 
+export function resolveWorkspaceId(workspaces, preferredId) {
+  return workspaces.some((workspace) => workspace.id === preferredId)
+    ? preferredId
+    : DEFAULT_WORKSPACE_ID;
+}
+
 export function readSavedWorkspaceId(uid) {
   if (!uid) return DEFAULT_WORKSPACE_ID;
   try { return localStorage.getItem(activeWorkspaceStorageKey(uid)) || DEFAULT_WORKSPACE_ID; }

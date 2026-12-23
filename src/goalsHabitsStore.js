@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
 import { workspaceDataCollection } from './workspaceFirestore.js';
+import { dateKey, nextGoalCompletionTimestamp } from './goalHabitLogic.js';
 
 function userCollection(uid, name) {
   if (!db) throw new Error('Firebase Firestore is not configured.');
@@ -88,7 +89,11 @@ export async function setGoalStatus(uid, goal, status) {
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error('This goal no longer exists. Refresh and try again.');
-    transaction.update(ref, { status, completedAt: status === 'completed' ? serverTimestamp() : null, updatedAt: serverTimestamp() });
+    transaction.update(ref, {
+      status,
+      completedAt: nextGoalCompletionTimestamp(snapshot.data().status, status, snapshot.data().completedAt, serverTimestamp),
+      updatedAt: serverTimestamp(),
+    });
     transaction.set(historyRef, { type: 'status', title: goal.title, status, progressValue: Number(goal.manualValue || 0), createdAt: serverTimestamp() });
   });
 }
@@ -210,7 +215,7 @@ function cleanGoal(values) {
     title: title.slice(0, 120), description: String(values.description || '').trim().slice(0, 1200),
     category: categories.includes(values.category) ? values.category : 'Personal learning goals',
     priority: ['Low', 'Medium', 'High'].includes(values.priority) ? values.priority : 'Medium',
-    deadline: dateOrEmpty(values.deadline, 'Deadline'), startDate: dateOrEmpty(values.startDate, 'Start date') || new Date().toISOString().slice(0, 10),
+    deadline: dateOrEmpty(values.deadline, 'Deadline'), startDate: dateOrEmpty(values.startDate, 'Start date') || dateKey(),
     measurement: measures.includes(values.measurement) ? values.measurement : 'manual',
     period: ['daily', 'weekly', 'monthly', 'total'].includes(values.period) ? values.period : 'total',
     revisionBaseline: Math.max(0, Number(values.revisionBaseline || 0)),
@@ -228,7 +233,7 @@ function cleanHabit(values) {
   const targetType = values.targetType === 'quantity' ? 'quantity' : 'duration';
   const days = [...new Set((Array.isArray(values.days) ? values.days : []).filter((day) => Number.isInteger(day) && day >= 0 && day < 7))];
   if ((frequency === 'weekdays' || frequency === 'custom') && !days.length) throw new Error('Choose at least one preferred weekday.');
-  const startDate = dateOrEmpty(values.startDate, 'Start date') || new Date().toISOString().slice(0, 10);
+  const startDate = dateOrEmpty(values.startDate, 'Start date') || dateKey();
   const endDate = dateOrEmpty(values.endDate, 'End date');
   if (endDate && endDate < startDate) throw new Error('The end date cannot be before the start date.');
   return {

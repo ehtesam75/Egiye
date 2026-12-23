@@ -3,7 +3,7 @@ import {
   serverTimestamp, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db } from './firestoreClient.js';
-import { taskAchievement, taskStatuses, taskStatus, targetTypes } from './taskProgress.js';
+import { nextCompletionTimestamp, taskAchievement, taskStatuses, taskStatus, targetTypes } from './taskProgress.js';
 import { workspaceDataCollection } from './workspaceFirestore.js';
 
 function plansPath(uid) {
@@ -148,7 +148,7 @@ export async function updateTask(uid, planId, values) {
     transaction.update(ref, {
       ...clean,
       status: clean.taskStatus === 'Completed' ? 'completed' : 'pending',
-      completedAt: clean.taskStatus === 'Completed' ? serverTimestamp() : null,
+      completedAt: nextCompletionTimestamp(previousStatus, clean.taskStatus, current.completedAt, serverTimestamp),
       updatedAt: serverTimestamp(),
     });
     if (previousStatus !== clean.taskStatus) transaction.set(historyRef, {
@@ -169,7 +169,7 @@ export async function setStudyPlanStatus(uid, planId, requestedStatus) {
     transaction.update(ref, {
       taskStatus: status,
       status: status === 'Completed' ? 'completed' : 'pending',
-      completedAt: status === 'Completed' ? serverTimestamp() : null,
+      completedAt: nextCompletionTimestamp(previousStatus, status, snapshot.data().completedAt, serverTimestamp),
       updatedAt: serverTimestamp(),
     });
     if (previousStatus !== status) transaction.set(historyRef, {
@@ -209,7 +209,8 @@ export async function recordTaskProgress(uid, planId, values) {
     const completionPercent = targetType === 'percentage'
       ? percentInput == null ? Number(current.completionPercent || 0) : percentInput
       : Number(current.completionPercent || 0);
-    const nextStatus = status || taskStatus(current);
+    const previousStatus = taskStatus(current);
+    const nextStatus = status || previousStatus;
     const next = {
       ...current,
       targetType,
@@ -247,7 +248,7 @@ export async function recordTaskProgress(uid, planId, values) {
       completionPercent,
       taskStatus: nextStatus,
       status: nextStatus === 'Completed' ? 'completed' : 'pending',
-      completedAt: nextStatus === 'Completed' ? serverTimestamp() : null,
+      completedAt: nextCompletionTimestamp(previousStatus, nextStatus, current.completedAt, serverTimestamp),
       lastProgressHistoryId: historyRef.id,
       updatedAt: serverTimestamp(),
     });

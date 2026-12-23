@@ -25,7 +25,7 @@ import {
   createNotificationFeed, defaultNotificationPreferences, getBrowserNotificationCandidates,
   loadReadNotificationIds, saveReadNotificationIds,
 } from './notificationLogic.js';
-import { activateWorkspace, DEFAULT_WORKSPACE, readSavedWorkspaceId } from './workspaceContext.js';
+import { activateWorkspace, DEFAULT_WORKSPACE, getActiveWorkspaceId, readSavedWorkspaceId, resolveWorkspaceId } from './workspaceContext.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyPlannerPage = lazy(() => import('./PlannerPage.jsx'));
@@ -242,7 +242,7 @@ function App() {
       if (!active) return;
       stop = subscribeWorkspaces(uid, (items) => {
         if (!active) return;
-        const selectedId = items.some((item) => item.id === savedId) ? savedId : DEFAULT_WORKSPACE.id;
+        const selectedId = resolveWorkspaceId(items, getActiveWorkspaceId(uid));
         setWorkspaces(items);
         activateWorkspace(uid, selectedId);
         setActiveWorkspaceId(selectedId);
