@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
 import './typography.css';
+import './settings.css';
 
 class AppErrorBoundary extends React.Component {
   state = { hasError: false };

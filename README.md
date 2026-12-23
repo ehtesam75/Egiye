@@ -34,8 +34,6 @@ Create an account, verify your email, and complete a short learning profile. Egi
 
 You can update these preferences from Settings at any time.
 
-Email and password sign-in includes a **Remember me** option (on by default); when unchecked, the session ends when the browser tab closes. Google sign-in stays active in that browser until you sign out.
-
 ### Dashboard
 
 Your dashboard gives you a clear view of the current learning day and your recent progress. It shows:

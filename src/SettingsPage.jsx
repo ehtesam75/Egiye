@@ -7,7 +7,6 @@ import {
 import { auth, firebaseConfigured } from './firebase.js';
 import { saveNotificationPreferences } from './settingsStore.js';
 import { cleanNotificationPreferences } from './notificationLogic.js';
-import './settings.css';
 
 const reminderOptions = [
   { id: 'studyReminders', title: 'Study activities', detail: 'See planned study sessions in your notification inbox and receive a browser alert 15 minutes before they start.' },
