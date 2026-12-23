@@ -1,8 +1,8 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  browserLocalPersistence, createUserWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail,
-  setPersistence, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
+  signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
 } from 'firebase/auth';
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, Bell, BookOpen,
@@ -560,11 +560,13 @@ function App() {
   };
 
   useEffect(() => {
-    if (!authReady || route === 'home') return;
+    if (!authReady) return;
+    const isHomeRoute = route === 'home';
     const isPrivateRoute = sections.some((section) => section.id === route);
     const isOnboardingRoute = route === 'onboarding';
-    if (!isPrivateRoute && !isOnboardingRoute && route !== 'verify-email') return;
+    if (!isPrivateRoute && !isOnboardingRoute && route !== 'verify-email' && !isHomeRoute) return;
     if (!user) {
+      if (isHomeRoute) return;
       window.location.hash = `#/login?next=${encodeURIComponent(isPrivateRoute ? route : 'dashboard')}`;
       return;
     }
@@ -573,6 +575,10 @@ function App() {
       return;
     }
     if (!profileReady || profileError) return;
+    if (isHomeRoute) {
+      window.location.hash = profile?.completed ? '#/dashboard' : '#/onboarding';
+      return;
+    }
     if (route === 'verify-email') {
       window.location.hash = profile?.completed ? '#/dashboard' : '#/onboarding';
       return;
@@ -588,7 +594,6 @@ function App() {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
       if (!auth) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
-      await setPersistence(auth, browserLocalPersistence);
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       setUser(credential.user);
       if (!credential.user.emailVerified) {
@@ -606,7 +611,6 @@ function App() {
     let accountCreated = false;
     try {
       if (!auth) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
-      await setPersistence(auth, browserLocalPersistence);
       const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       accountCreated = true;
       await updateProfile(credential.user, { displayName: fullName.trim() });
@@ -638,7 +642,6 @@ function App() {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
       if (!auth || !googleProvider) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
-      await setPersistence(auth, browserLocalPersistence);
       const credential = await signInWithPopup(auth, googleProvider);
       setUser(credential.user);
       window.location.hash = `#/${getNextRoute()}`;
