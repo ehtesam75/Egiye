@@ -1,11 +1,25 @@
 import { createClient } from '@supabase/supabase-js';
 import { auth } from './firebase.js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim() || '';
+const configuredSupabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim() || '';
+const supabaseUrl = normalizeSupabaseProjectUrl(configuredSupabaseUrl);
 const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
 
 export const supabaseStorageBucket = 'egiye-resources';
 export const supabaseStorageConfigured = Boolean(supabaseUrl && publishableKey);
+
+function normalizeSupabaseProjectUrl(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol)) return '';
+    // Supabase SDK methods append their own API paths. Keep only the project origin
+    // so an env value copied with `/rest/v1` cannot produce an invalid Storage URL.
+    return url.origin;
+  } catch {
+    return '';
+  }
+}
 
 export async function currentFirebaseAccessToken() {
   const user = auth?.currentUser;
