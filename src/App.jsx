@@ -855,6 +855,7 @@ function LandingPage({ logoHref = '#/' }) {
     { id: 'feature-revision', icon: BookMarked, title: 'Revision Management', text: 'Keep important topics in rotation so revision has a place in your plan.' },
     { id: 'feature-exams', icon: GraduationCap, title: 'Examination Tracking', text: 'Keep upcoming exams and preparation milestones visible as dates approach.' },
     { id: 'feature-goals', icon: Target, title: 'Personal Goals', text: 'Set clear study targets and use small milestones to stay pointed forward.' },
+    { id: 'feature-workspaces', icon: Layers3, title: 'Multiple Workspaces', text: 'Keep separate subjects, plans, and progress in dedicated study spaces.' },
   ];
   const navTo = (event, id) => {
     event.preventDefault();
@@ -868,7 +869,7 @@ function LandingPage({ logoHref = '#/' }) {
       <div className="public-nav-inner"><Logo href={logoHref} />
         <button className="public-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={21} /> : <Menu size={21} />}</button>
         <nav className={`public-links ${menuOpen ? 'public-links-open' : ''}`} aria-label="Public navigation">
-          {linkTo('home', 'Home')}{linkTo('features', 'Features')}{linkTo('how-it-works', 'How It Works')}{linkTo('about', 'About')}
+          {linkTo('home', 'Home')}{linkTo('features', 'Features')}{linkTo('how-it-works', 'How It Works')}
           <a href="#/login" onClick={() => setMenuOpen(false)}>Login</a>
           <a className="public-nav-cta" href="#/register" onClick={() => setMenuOpen(false)}>Get Started Free <ArrowRight size={15} /></a>
         </nav>
@@ -903,7 +904,6 @@ function LandingPage({ logoHref = '#/' }) {
       <section className="public-section capabilities-section" id="features" aria-labelledby="features-heading">
         <div className="section-heading"><div><div className="public-eyebrow">YOUR LEARNING, IN ONE PLACE</div><h2 id="features-heading">Tools for the whole <em>study cycle.</em></h2></div><p>From organising a subject to reviewing your progress, Egiye is designed to make each part of studying easier to manage.</p></div>
         <div className="capability-grid">{capabilities.map((item, index) => <CapabilityCard key={item.id} item={item} index={index} />)}</div>
-        <p className="capability-note"><Sparkles size={15} /> These are planned capabilities; some are still in development.</p>
       </section>
 
       <section className="dashboard-showcase" id="dashboard-preview" aria-labelledby="preview-heading">

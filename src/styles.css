@@ -132,6 +132,44 @@
 .workspace-dialog-error{padding:9px 10px;border:1px solid #efd9d5;border-radius:5px;background:#fbf0ee;color:#914b42;font-size:var(--font-small);line-height:1.5}
 @media(max-width:420px){.workspace-dialog{padding:18px}.workspace-dialog-actions{align-items:stretch;flex-direction:column-reverse}.workspace-dialog-actions>button{width:100%}}
 
+.why-compare {
+  grid-template-columns: max-content minmax(0, 1fr) 18px;
+}
+
+.why-compare > span,
+.showcase-subjects > span > b {
+  white-space: nowrap;
+}
+
+.showcase-subjects > span {
+  grid-template-columns: max-content minmax(0, 1fr) 24px;
+  gap: 7px;
+}
+
+.improve-illustration > span {
+  grid-template-columns: max-content minmax(0, 1fr) 25px;
+  gap: 7px;
+}
+
+@media (max-width: 860px) {
+  .showcase-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.study-illustration {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.study-illustration .focus-label {
+  position: static;
+  margin: 0;
+}
+
 .footer-legal-notes > div {
   width: 100%;
   box-sizing: border-box;
