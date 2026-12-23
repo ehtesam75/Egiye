@@ -1,7 +1,8 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  browserLocalPersistence, browserSessionPersistence,
   createUserWithEmailAndPassword,
-  onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail,
+  onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail, setPersistence,
   signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
 } from 'firebase/auth';
 import {
@@ -595,10 +596,11 @@ function App() {
     else if (profile?.completed && isOnboardingRoute && !editing && !showingCompletion) navigate('/dashboard');
   }, [authReady, profile, profileError, profileReady, route, user]);
 
-  const handleLogin = async ({ email, password }) => {
+  const handleLogin = async ({ email, password, rememberMe }) => {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
       if (!auth) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
+      await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       setUser(credential.user);
       if (!credential.user.emailVerified) {
@@ -616,6 +618,7 @@ function App() {
     let accountCreated = false;
     try {
       if (!auth) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
+      await setPersistence(auth, browserLocalPersistence);
       const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       accountCreated = true;
       await updateProfile(credential.user, { displayName: fullName.trim() });
@@ -647,6 +650,7 @@ function App() {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
       if (!auth || !googleProvider) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
+      await setPersistence(auth, browserLocalPersistence);
       const credential = await signInWithPopup(auth, googleProvider);
       setUser(credential.user);
       navigate(`/${getNextRoute()}`);
@@ -1447,6 +1451,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setLocalError('');
+    if (isLogin) values.rememberMe = values.rememberMe === 'on';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(values.email || '').trim())) return setLocalError('Enter a valid email address.');
     if (!isForgot && String(values.password || '').length < 8) return setLocalError('Use a password with at least 8 characters.');
     if (isRegister && values.password !== values.confirmPassword) return setLocalError('Your passwords do not match.');
@@ -1466,7 +1471,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
         <label>Email address<div className="input-wrap"><Mail size={17} /><input name="email" type="email" placeholder="you@example.com" autoComplete="email" required disabled={loading || !configured} /></div></label>
         {!isForgot && <label>Password<div className="input-wrap"><LockKeyhole size={17} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder={isRegister ? 'At least 8 characters' : 'Your password'} autoComplete={isLogin ? 'current-password' : 'new-password'} minLength="8" required disabled={loading || !configured} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} disabled={loading}><span>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</span></button></div></label>}
         {isRegister && <label>Confirm password<div className="input-wrap"><LockKeyhole size={17} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Enter your password again" autoComplete="new-password" minLength="8" required disabled={loading || !configured} /></div></label>}
-        {isLogin && <div className="auth-form-row"><a href="/forgot-password">Forgot password?</a></div>}
+        {isLogin && <div className="form-options"><label className="remember"><input type="checkbox" name="rememberMe" defaultChecked disabled={loading || !configured} />Remember me</label><a className="text-link" href="/forgot-password">Forgot password?</a></div>}
         {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I agree to Egiye’s <a href="/terms">Terms &amp; Conditions</a> and acknowledge the <a href="/privacy">Privacy Policy</a>.</span></label>}
         <button className="primary-button auth-submit" type="submit" disabled={loading || !configured}>{loading ? <><LoaderCircle size={16} className="auth-spinner" /> Please wait…</> : <>{isForgot ? 'Send reset link' : isLogin ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>}</button>
         {localError && <span className="auth-local-error" role="alert">{localError}</span>}
