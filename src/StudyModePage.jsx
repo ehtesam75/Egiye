@@ -33,6 +33,7 @@ export default function StudyModePage({ user, selectedTaskId = '' }) {
   const [historySubject, setHistorySubject] = useState('all');
   const advancing = useRef(false);
   const notifiedCountdown = useRef('');
+  const resumeAfterInterruption = useRef(false);
   const [setup, setSetup] = useState(() => {
     const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
     return {
@@ -72,8 +73,18 @@ export default function StudyModePage({ user, selectedTaskId = '' }) {
     }).catch(() => { if (active) setSubjects([]); });
     import('./studyPlanStore.js').then(({ subscribeStudyPlans }) => {
       if (!active) return;
-      stopPlans = subscribeStudyPlans(user.uid, (items) => { if (active) { setPlans(items); setPlansReady(true); } }, () => { if (active) setPlansReady(true); });
-    }).catch(() => {});
+      stopPlans = subscribeStudyPlans(user.uid, (items) => { if (active) { setPlans(items); setPlansReady(true); } }, (loadError) => {
+        if (active) {
+          setPlansReady(true);
+          setFeedback(loadError?.message || 'Scheduled tasks could not be loaded. You can still start an independent session.');
+        }
+      });
+    }).catch((loadError) => {
+      if (active) {
+        setPlansReady(true);
+        setFeedback(loadError?.message || 'Scheduled tasks could not be loaded. You can still start an independent session.');
+      }
+    });
     return () => { active = false; stopCurrent(); stopSessions(); stopSubjects(); stopPlans(); };
   }, [user.uid]);
 
@@ -180,14 +191,55 @@ export default function StudyModePage({ user, selectedTaskId = '' }) {
     finally { setBusy(false); }
   };
 
+  const openInterruptionDialog = async () => {
+    if (!session || busy) return;
+    const shouldResume = session.status === 'active';
+    setBusy(true);
+    setFeedback('');
+    try {
+      if (shouldResume) {
+        const { pauseStudySession } = await import('./studySessionStore.js');
+        setSession(await pauseStudySession(user.uid, session.id));
+      }
+      resumeAfterInterruption.current = shouldResume;
+      setInterruptionOpen(true);
+    } catch (pauseError) {
+      setFeedback(pauseError?.message || 'Pause the session before logging the interruption.');
+    } finally { setBusy(false); }
+  };
+
+  const closeInterruptionDialog = async () => {
+    setInterruptionOpen(false);
+    const shouldResume = resumeAfterInterruption.current;
+    resumeAfterInterruption.current = false;
+    if (!shouldResume || !session) return;
+    await performSessionAction(async (uid, id) => {
+      const { resumeStudySession } = await import('./studySessionStore.js');
+      const resumed = await resumeStudySession(uid, id);
+      setSession(resumed);
+    });
+  };
+
   const saveInterruption = async (values) => {
     if (!session) return;
     setBusy(true);
+    setFeedback('');
+    const shouldResume = resumeAfterInterruption.current;
     try {
-      const { recordStudyInterruption } = await import('./studySessionStore.js');
-      await recordStudyInterruption(user.uid, session.id, values);
+      const { recordStudyInterruption, resumeStudySession } = await import('./studySessionStore.js');
+      await recordStudyInterruption(user.uid, session.id, { ...values, resumeAfterLogging: shouldResume });
       setInterruptionOpen(false);
-      setFeedback('Interruption recorded. Its time is excluded from study time when applicable.');
+      resumeAfterInterruption.current = false;
+      if (shouldResume) {
+        try {
+          setSession(await resumeStudySession(user.uid, session.id));
+          setFeedback('Interruption recorded. Its duration was deducted from focused time, and the timer resumed.');
+        } catch (resumeError) {
+          setFeedback(`Interruption recorded, but the session is still paused: ${resumeError?.message || 'resume it to continue studying.'}`);
+        }
+      } else {
+        setFeedback('Interruption recorded. Its time is excluded from study time when applicable.');
+      }
     } catch (interruptionError) { setFeedback(interruptionError?.message || 'The interruption could not be saved.'); }
     finally { setBusy(false); }
   };
@@ -275,7 +327,7 @@ export default function StudyModePage({ user, selectedTaskId = '' }) {
       <div className="study-controls">{session.status === 'active' ? <button className="study-control-button" onClick={() => performSessionAction((uid, id) => import('./studySessionStore.js').then(({ pauseStudySession }) => pauseStudySession(uid, id)))} disabled={busy}><Pause size={16} fill="currentColor" /> Pause</button> : <button className="study-control-button study-resume-button" onClick={() => performSessionAction((uid, id) => import('./studySessionStore.js').then(({ resumeStudySession }) => resumeStudySession(uid, id)))} disabled={busy}><Play size={16} fill="currentColor" /> Resume</button>}
         {session.status === 'active' && session.phase !== 'break' && <><button className="study-control-button study-secondary-control" onClick={() => performSessionAction((uid, id) => import('./studySessionStore.js').then(({ startStudyBreak }) => startStudyBreak(uid, id, 'short')))} disabled={busy}><Coffee size={16} /> Short break</button><button className="study-control-button study-secondary-control" onClick={() => performSessionAction((uid, id) => import('./studySessionStore.js').then(({ startStudyBreak }) => startStudyBreak(uid, id, 'long')))} disabled={busy}><Coffee size={16} /> Long break</button></>}
         {session.status === 'active' && session.phase === 'break' && <button className="study-control-button study-secondary-control" onClick={() => performSessionAction((uid, id) => import('./studySessionStore.js').then(({ endStudyBreak }) => endStudyBreak(uid, id)))} disabled={busy}><SkipForward size={16} /> End or skip break</button>}
-        <button className="study-control-button study-interruption-control" onClick={() => setInterruptionOpen(true)} disabled={busy}><Flag size={15} /> Log interruption <span>{session.interruptions?.length || 0}</span></button><button className="study-finish-button" onClick={openSummary} disabled={busy}><Check size={16} /> Finish and save</button></div>
+        <button className="study-control-button study-interruption-control" onClick={openInterruptionDialog} disabled={busy}><Flag size={15} /> Log interruption <span>{session.interruptions?.length || 0}</span></button><button className="study-finish-button" onClick={openSummary} disabled={busy}><Check size={16} /> Finish and save</button></div>
       <div className="study-session-tools"><label><span><FileText size={15} /> Quick notes</span><textarea rows="2" maxLength="3000" value={notesDraft} onChange={(event) => setNotesDraft(event.target.value)} onBlur={() => { import('./studySessionStore.js').then(({ updateStudySessionNotes }) => updateStudySessionNotes(user.uid, session.id, notesDraft)).catch(() => {}); }} placeholder="Capture a thought without leaving the timer" /></label><div className="study-distraction-summary"><span><AlertTriangle size={15} /> Interruptions</span><strong>{session.interruptions?.length || 0}</strong><small>{formatDuration(currentDurations.interruptionSeconds)} recorded{currentDurations.interruptionSeconds ? ' · excluded from study time' : ''}</small>{Boolean(session.interruptions?.length) && <ul>{session.interruptions.slice(-3).reverse().map((item, index) => <li key={`${item.atMs}-${index}`}>{item.category}{item.notes ? ` · ${item.notes}` : ''}</li>)}</ul>}</div></div>
       {selectedActiveTask && <a className="study-linked-task" href={`#/tasks?task=${encodeURIComponent(selectedActiveTask.id)}`}><Target size={15} /> Linked task: {selectedActiveTask.title} <ChevronRight size={14} /></a>}
     </section>}
@@ -285,7 +337,7 @@ export default function StudyModePage({ user, selectedTaskId = '' }) {
     </section>
 
     {summaryOpen && session && summaryValues && <SessionSummaryDialog session={session} task={summaryTask} values={summaryValues} setValues={setSummaryValues} saving={busy} onClose={resumeFromSummary} onSubmit={saveAndCloseSummary} />}
-    {interruptionOpen && session && <InterruptionDialog saving={busy} onClose={() => setInterruptionOpen(false)} onSave={saveInterruption} />}
+    {interruptionOpen && session && <InterruptionDialog saving={busy} onClose={closeInterruptionDialog} onSave={saveInterruption} />}
   </div>;
 }
 

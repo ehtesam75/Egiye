@@ -236,9 +236,16 @@ export async function recordStudyInterruption(uid, id, values) {
     if (!Number.isFinite(durationMinutes) || durationMinutes < 0 || durationMinutes > 720) throw new Error('Interruption duration must be from 0 to 720 minutes.');
     const durationSeconds = durationMinutes * 60;
     const rawStudySeconds = sessionDurations(next, nowMs).studySeconds + (next.interruptions || []).reduce((sum, item) => sum + Number(item.excludedStudySeconds || 0), 0);
-    const excludedStudySeconds = next.status === 'active' && next.phase === 'study'
+    const wasActiveBeforeLogging = next.status === 'active' || (next.status === 'paused' && values.resumeAfterLogging === true);
+    const excludedStudySeconds = wasActiveBeforeLogging && next.phase === 'study'
       ? Math.min(durationSeconds, Math.max(0, rawStudySeconds - (next.interruptions || []).reduce((sum, item) => sum + Number(item.excludedStudySeconds || 0), 0)))
       : 0;
+    if (next.status === 'paused' && next.timerMode === 'pomodoro' && next.phase === 'study' && excludedStudySeconds > 0) {
+      const phaseDurationSeconds = Number(next.phaseDurationSeconds || 0);
+      next.phaseDurationSeconds = phaseDurationSeconds + excludedStudySeconds;
+      next.phaseTotalSeconds = Number(next.phaseTotalSeconds || phaseDurationSeconds) + excludedStudySeconds;
+      if (next.pausedRemainingSeconds != null) next.pausedRemainingSeconds = Number(next.pausedRemainingSeconds) + excludedStudySeconds;
+    }
     const interruption = {
       category,
       notes: String(values.notes || '').trim().slice(0, 500),

@@ -84,23 +84,44 @@ export function sessionDurationsByDate(session, nowMs = Date.now()) {
     const previous = totals.get(dateKey) || { studySeconds: 0, breakSeconds: 0 };
     totals.set(dateKey, { ...previous, [field]: previous[field] + seconds });
   };
+  const interruptions = (session.interruptions || [])
+    .map((item) => ({ ...item, atMs: Number(item.atMs || nowMs) }))
+    .sort((a, b) => a.atMs - b.atMs);
+  const interruptionTimes = interruptions.map((item) => item.atMs);
+  const studyChunks = [];
   for (const segment of sessionSegments(session, nowMs)) {
     let cursor = Number(segment.startMs || 0);
     const end = Number(segment.endMs || 0);
     while (cursor < end) {
       const date = new Date(cursor);
       const nextDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
-      const segmentEnd = Math.min(end, nextDay);
-      add(localDateKey(date), segment.phase === 'break' ? 'breakSeconds' : 'studySeconds', (segmentEnd - cursor) / 1000);
-      cursor = segmentEnd;
+      const dayEnd = Math.min(end, nextDay);
+      const boundaries = [cursor, dayEnd, ...interruptionTimes.filter((atMs) => atMs > cursor && atMs < dayEnd)].sort((a, b) => a - b);
+      for (let index = 0; index < boundaries.length - 1; index += 1) {
+        const chunkStart = boundaries[index];
+        const chunkEnd = boundaries[index + 1];
+        const seconds = (chunkEnd - chunkStart) / 1000;
+        if (segment.phase === 'break') add(localDateKey(new Date(chunkStart)), 'breakSeconds', seconds);
+        else {
+          const chunk = { startMs: chunkStart, endMs: chunkEnd, dateKey: localDateKey(new Date(chunkStart)), remainingSeconds: seconds };
+          studyChunks.push(chunk);
+          add(chunk.dateKey, 'studySeconds', seconds);
+        }
+      }
+      cursor = dayEnd;
     }
   }
-  for (const item of session.interruptions || []) {
-    const date = new Date(Number(item.atMs || nowMs));
-    const key = localDateKey(date);
-    const current = totals.get(key) || { studySeconds: 0, breakSeconds: 0 };
-    current.studySeconds = Math.max(0, current.studySeconds - Math.max(0, Number(item.excludedStudySeconds || 0)));
-    totals.set(key, current);
+  for (const interruption of interruptions) {
+    let secondsLeft = Math.max(0, Number(interruption.excludedStudySeconds || 0));
+    for (let index = studyChunks.length - 1; index >= 0 && secondsLeft > 0; index -= 1) {
+      const chunk = studyChunks[index];
+      if (chunk.endMs > interruption.atMs || chunk.remainingSeconds <= 0) continue;
+      const removed = Math.min(chunk.remainingSeconds, secondsLeft);
+      chunk.remainingSeconds -= removed;
+      secondsLeft -= removed;
+      const current = totals.get(chunk.dateKey);
+      current.studySeconds = Math.max(0, current.studySeconds - removed);
+    }
   }
   return totals;
 }

@@ -105,7 +105,7 @@ export function buildStudyAnalytics({ plans = [], sessions = [], subjects = [], 
   });
   const studiedSubjects = topicSubjects.filter((subject) => subject.actualSeconds > 0);
   const mostStudiedSubject = studiedSubjects.length ? [...studiedSubjects].sort((a, b) => b.actualSeconds - a.actualSeconds)[0] : null;
-  const leastStudiedSubject = studiedSubjects.length > 0 && topicSubjects.length > 1 ? [...topicSubjects].sort((a, b) => a.actualSeconds - b.actualSeconds)[0] : null;
+  const leastStudiedSubject = studiedSubjects.length > 1 ? [...studiedSubjects].sort((a, b) => a.actualSeconds - b.actualSeconds)[0] : null;
   const completionSubjects = topicSubjects.filter((subject) => subject.completionPercent != null);
   const highestCompletionSubject = completionSubjects.length ? [...completionSubjects].sort((a, b) => b.completionPercent - a.completionPercent)[0] : null;
   const revisionByTopic = new Map();
