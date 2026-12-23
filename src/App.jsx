@@ -745,6 +745,10 @@ function App() {
   const workspaceRoute = sections.some((section) => section.id === route);
   const activeWorkspace = workspaces.find((item) => item.id === activeWorkspaceId) || DEFAULT_WORKSPACE;
   if ((!authReady || (user && !profileReady && route !== 'verify-email')) && !['privacy', 'terms'].includes(route)) return <AuthLoading user={user} />;
+  if (route === 'home' && user) {
+    if (user.emailVerified && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref="/dashboard" />;
+    return <AuthLoading user={user} />;
+  }
   // Keep workspace content out of the render tree while the hash redirect runs.
   // The redirect effect alone would allow a brief private-page flash on direct visits.
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
