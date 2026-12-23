@@ -194,11 +194,11 @@ export default function TasksPage({ user, selectedTaskId = '' }) {
     {feedback && <div className="tasks-feedback" role="status"><Check size={16} />{feedback}<button onClick={() => setFeedback('')} aria-label="Dismiss message"><X size={15} /></button></div>}
 
     <section className="tasks-summary" aria-label="Task summary">
-      <TaskSummary icon={Check} label="Completed today" value={ready && !error ? completedToday : '—'} detail="Based on saved task status" />
-      <TaskSummary icon={CalendarDays} label="Remaining today" value={ready && !error ? remainingToday : '—'} detail="Not completed or skipped" />
-      <TaskSummary icon={RotateCcw} label="Partially completed" value={ready && !error ? partial.length : '—'} detail="Tasks with saved partial progress" />
-      <TaskSummary icon={AlertTriangle} label="Overdue" value={ready && !error ? overdue.length : '—'} detail="Past their due date and unfinished" />
-      <TaskSummary icon={Target} label="Overall completion" value={ready && !error ? `${overall}%` : '—'} detail={`${done.length} of ${tasks.length} tasks completed`} />
+      <TaskSummary icon={Check} label="Done today" value={ready && !error ? completedToday : '—'} detail="Saved task status" />
+      <TaskSummary icon={CalendarDays} label="Remaining today" value={ready && !error ? remainingToday : '—'} detail="Still open" />
+      <TaskSummary icon={RotateCcw} label="Partly done" value={ready && !error ? partial.length : '—'} detail="Saved progress" />
+      <TaskSummary icon={AlertTriangle} label="Overdue" value={ready && !error ? overdue.length : '—'} detail="Past due, still open" />
+      <TaskSummary icon={Target} label="Overall completion" value={ready && !error ? `${overall}%` : '—'} detail={`${done.length}/${tasks.length} done`} />
     </section>
 
     <section className="tasks-browser panel">

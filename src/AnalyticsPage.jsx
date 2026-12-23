@@ -161,7 +161,7 @@ export default function AnalyticsPage({ user, profile }) {
     <section className="analytics-summary-grid" aria-label="Summary metrics">
       <AnalyticsMetric icon={Clock3} label="Actual study time" value={formatDuration(analytics.actualSeconds)} detail="Saved session time, with breaks excluded" />
       <AnalyticsMetric icon={BookOpen} label="Study sessions" value={analytics.sessionCount} detail={`${analytics.studyDays} active study days`} />
-      <AnalyticsMetric icon={Check} label="Tasks completed in period" value={analytics.completedInPeriod} detail={`${analytics.completedTasks} currently complete · ${analytics.dueTaskCount} due, scheduled or completed`} />
+      <AnalyticsMetric icon={Check} label="Done this period" value={analytics.completedInPeriod} detail={`${analytics.completedTasks} complete now · ${analytics.dueTaskCount} in range`} />
       <AnalyticsMetric icon={Target} label="Task completion rate" value={formatPercent(analytics.completionRate)} detail="Completed tasks ÷ tasks due in this period" />
       <AnalyticsMetric icon={CalendarDays} label="Daily average" value={formatDuration(analytics.dailyAverageSeconds)} detail="Actual study time across calendar days" />
       <AnalyticsMetric icon={TrendingUp} label="Study target achieved" value={formatPercent(analytics.targetAchievement)} detail={analytics.targetSeconds ? `${formatDuration(analytics.actualSeconds)} of ${formatDuration(analytics.targetSeconds)} preference target` : 'Set a daily target in study preferences'} />
