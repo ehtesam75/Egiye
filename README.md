@@ -181,6 +181,7 @@ The app uses hash-based client-side routes, so static hosting does not need serv
 
 - `#/` — landing page
 - `#/login`, `#/register`, `#/forgot-password`, `#/verify-email` — account access
+- `#/terms`, `#/privacy` — public Terms & Conditions and Privacy Policy
 - `#/onboarding` — first-time setup or resume
 - `#/dashboard` — personalised dashboard
 - `#/planner`, `#/subjects`, `#/tasks`, `#/study-mode`, `#/analytics`, `#/revision`, `#/examinations`, `#/goals`, `#/resources`, `#/settings` — workspace sections

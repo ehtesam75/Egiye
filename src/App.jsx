@@ -16,6 +16,8 @@ import './goalsHabits.css';
 import './revision.css';
 import './examinations.css';
 import './resources.css';
+import './legal.css';
+import LegalPage from './LegalPage.jsx';
 import { dateKey, goalProgress, habitDueToday, habitStreak } from './goalHabitLogic.js';
 import { examDaysRemaining, examSyllabusProgress } from './examLogic.js';
 import { sessionDurationsByDate, sessionTimerValue } from './sessionClock.js';
@@ -624,7 +626,7 @@ function App() {
 
   const workspaceRoute = sections.some((section) => section.id === route);
   const activeWorkspace = workspaces.find((item) => item.id === activeWorkspaceId) || DEFAULT_WORKSPACE;
-  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && route !== 'home') return <AuthLoading user={user} />;
+  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && !['home', 'privacy', 'terms'].includes(route)) return <AuthLoading user={user} />;
   // Keep workspace content out of the render tree while the hash redirect runs.
   // The redirect effect alone would allow a brief private-page flash on direct visits.
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
@@ -638,6 +640,7 @@ function App() {
     return <OnboardingWizard user={user} initialProfile={profile} editing={new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit') === '1'} completionView={new URLSearchParams(window.location.hash.split('?')[1] || '').get('complete') === '1'} onSave={handleSaveOnboarding} onExit={() => { window.location.hash = profile?.completed ? '#/dashboard' : '#/'; }} onSignOut={handleSignOut} />;
   }
   if (workspaceRoute && user && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref="#/dashboard" />;
+  if (route === 'privacy' || route === 'terms') return <LegalPage type={route} logoHref={user ? '#/dashboard' : '#/'} />;
   if (route === 'home') return <LandingPage logoHref={user ? '#/dashboard' : '#/'} />;
 
   const active = sections.find((item) => item.id === route) || sections[0];
@@ -920,11 +923,9 @@ function LandingPage({ logoHref = '#/' }) {
 
     <footer className="public-footer">
       <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Better. Learn Better. Move Forward.</span></div>
-        <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}{linkTo('about','About')}</div>
-        <div className="footer-link-column"><strong>Features</strong>{linkTo('feature-planner','Study Planner')}{linkTo('feature-subjects','Subjects & Topics')}{linkTo('feature-tasks','Task Tracking')}{linkTo('feature-timer','Focus Timer')}{linkTo('feature-analytics','Study Analytics')}{linkTo('feature-revision','Revision Management')}{linkTo('feature-exams','Examinations')}{linkTo('feature-goals','Personal Goals')}</div>
-        <div className="footer-link-column footer-contact" id="contact"><strong>Contact</strong><span>Contact details coming soon.</span><a href="#/login">Login</a><a href="#/register">Get Started Free</a></div>
+        <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}{linkTo('about','About')}<a href="#/login">Login</a><a href="#/register">Get Started Free</a></div>
       </div>
-      <div className="footer-legal-notes"><p id="privacy">Privacy Policy placeholder: details will be published before account access is available.</p><p id="terms">Terms of Service placeholder: terms will be published before account access is available.</p><div><a href="#privacy" onClick={(event) => navTo(event,'privacy')}>Privacy Policy</a><a href="#terms" onClick={(event) => navTo(event,'terms')}>Terms of Service</a><span>© {new Date().getFullYear()} Egiye</span></div></div>
+      <div className="footer-legal-notes"><div><a href="#/privacy">Privacy Policy</a><a href="#/terms">Terms &amp; Conditions</a><span>© {new Date().getFullYear()} Egiye</span></div></div>
     </footer>
   </div>;
 }
@@ -1339,7 +1340,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
         {!isForgot && <label>Password<div className="input-wrap"><LockKeyhole size={17} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder={isRegister ? 'At least 8 characters' : 'Your password'} autoComplete={isLogin ? 'current-password' : 'new-password'} minLength="8" required disabled={loading || !configured} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} disabled={loading}><span>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</span></button></div></label>}
         {isRegister && <label>Confirm password<div className="input-wrap"><LockKeyhole size={17} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Enter your password again" autoComplete="new-password" minLength="8" required disabled={loading || !configured} /></div></label>}
         {isLogin && <div className="auth-form-row"><label className="remember"><input type="checkbox" name="remember" defaultChecked disabled={loading || !configured} /> Keep me signed in</label><a href="#/forgot-password">Forgot password?</a></div>}
-        {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I accept Egiye’s Terms of Service and Privacy Policy. <small>Legal documents are placeholders until published.</small></span></label>}
+        {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I agree to Egiye’s <a href="#/terms">Terms &amp; Conditions</a> and acknowledge the <a href="#/privacy">Privacy Policy</a>.</span></label>}
         {isLogin && <div className="auth-demo-note">Your session is stored securely by Firebase. Uncheck “Keep me signed in” to use a session-only login.</div>}
         <button className="primary-button auth-submit" type="submit" disabled={loading || !configured}>{loading ? <><LoaderCircle size={16} className="auth-spinner" /> Please wait…</> : <>{isForgot ? 'Send reset link' : isLogin ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>}</button>
         {localError && <span className="auth-local-error" role="alert">{localError}</span>}
@@ -1348,7 +1349,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
       </form>
       {isLogin && configured && <><div className="auth-divider"><span>or</span></div><button type="button" className="google-button" onClick={onGoogle} disabled={loading}><GoogleMark /> Continue with Google</button></>}
       <div className="auth-switch">{isLogin ? <>New to Egiye? <a href="#/register">Create an account</a></> : isRegister ? <>Already have an account? <a href="#/login">Sign in</a></> : <>Remembered your password? <a href="#/login">Back to sign in</a></>}</div>
-      <div className="auth-legal">Account access is protected by Firebase Authentication.</div>
+      <div className="auth-legal">Account access is protected by Firebase Authentication. Read our <a href="#/privacy">Privacy Policy</a> and <a href="#/terms">Terms &amp; Conditions</a>.</div>
     </div><div className="auth-mobile-foot"><Logo href={logoHref} /><span>Plan Better. Learn Better. Move Forward.</span></div></main>
   </div>;
 }
