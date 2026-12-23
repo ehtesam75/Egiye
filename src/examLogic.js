@@ -23,6 +23,10 @@ export function examDaysRemaining(date, today = examDateKey()) {
   return Math.round((target - current) / 86400000);
 }
 
+export function countUpcomingExams(exams = [], today = examDateKey()) {
+  return exams.filter((exam) => !['completed', 'cancelled'].includes(exam.status) && exam.examDate >= today).length;
+}
+
 export function examSyllabusProgress(items = []) {
   const weighted = items.reduce((sum, item) => sum + (item.status === 'prepared' ? 1 : item.status === 'in-progress' ? 0.5 : 0), 0);
   const prepared = items.filter((item) => item.status === 'prepared').length;

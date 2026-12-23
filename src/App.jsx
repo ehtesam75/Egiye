@@ -19,9 +19,10 @@ import './resources.css';
 import './legal.css';
 import LegalPage from './LegalPage.jsx';
 import { dateKey, goalProgress, habitDueToday, habitStreak } from './goalHabitLogic.js';
-import { examDaysRemaining, examSyllabusProgress } from './examLogic.js';
+import { countUpcomingExams, examDaysRemaining, examSyllabusProgress } from './examLogic.js';
+import { countDueRevisionItems } from './revisionLogic.js';
 import { sessionDurationsByDate, sessionTimerValue } from './sessionClock.js';
-import { isTaskCompleted, isTaskOpen, isTaskOverdue, taskStatus } from './taskProgress.js';
+import { countOpenPlansForDate, isTaskCompleted, isTaskOpen, isTaskOverdue, taskStatus } from './taskProgress.js';
 import { subjectsNeedingAttention, syllabusProgress } from './subjectProgress.js';
 import {
   createNotificationFeed, defaultNotificationPreferences, getBrowserNotificationCandidates,
@@ -162,11 +163,23 @@ function App() {
   const [notificationPreferencesReady, setNotificationPreferencesReady] = useState(false);
   const [notificationDataReady, setNotificationDataReady] = useState(false);
   const [notificationPlans, setNotificationPlans] = useState([]);
+  const [planCountSource, setPlanCountSource] = useState(null);
   const [notificationExams, setNotificationExams] = useState([]);
+  const [examCountSource, setExamCountSource] = useState(null);
+  const [revisionBadgeData, setRevisionBadgeData] = useState({ records: [], cards: [], decks: [] });
+  const [revisionCountSource, setRevisionCountSource] = useState(null);
   const [notificationNow, setNotificationNow] = useState(Date.now());
   const [readNotificationIds, setReadNotificationIds] = useState(() => new Set());
   const notificationItems = useMemo(() => createNotificationFeed({ plans: notificationPlans, exams: notificationExams, preferences: notificationPreferences, now: new Date(notificationNow) }), [notificationPlans, notificationExams, notificationPreferences, notificationNow]);
   const unreadCount = notificationItems.reduce((count, item) => count + (readNotificationIds.has(item.id) ? 0 : 1), 0);
+  const todayKey = dateKey(new Date(notificationNow));
+  const openTaskCount = notificationPlans.filter(isTaskOpen).length;
+  const todayPlanCount = countOpenPlansForDate(notificationPlans, todayKey);
+  const upcomingExamCount = countUpcomingExams(notificationExams, todayKey);
+  const dueRevisionCount = countDueRevisionItems(revisionBadgeData, todayKey);
+  const planCountReady = planCountSource?.uid === user?.uid && planCountSource?.workspaceId === activeWorkspaceId;
+  const examCountReady = examCountSource?.uid === user?.uid && examCountSource?.workspaceId === activeWorkspaceId;
+  const revisionCountReady = revisionCountSource?.uid === user?.uid && revisionCountSource?.workspaceId === activeWorkspaceId;
 
   useEffect(() => {
     const change = () => {
@@ -274,7 +287,9 @@ function App() {
       setNotificationPreferencesReady(true);
       setNotificationDataReady(true);
       setNotificationPlans([]);
+      setPlanCountSource(null);
       setNotificationExams([]);
+      setExamCountSource(null);
       setReadNotificationIds(new Set());
       return undefined;
     }
@@ -286,7 +301,9 @@ function App() {
     setNotificationPreferencesReady(false);
     setNotificationDataReady(false);
     setNotificationPlans([]);
+    setPlanCountSource(null);
     setNotificationExams([]);
+    setExamCountSource(null);
     setReadNotificationIds(loadReadNotificationIds(uid, activeWorkspaceId));
     import('./settingsStore.js').then(({ loadNotificationPreferences }) => loadNotificationPreferences(uid)).then((value) => {
       if (active) setNotificationPreferences(value);
@@ -300,10 +317,77 @@ function App() {
     const markDataReady = () => { if (plansReady && examsReady && active) setNotificationDataReady(true); };
     Promise.all([import('./studyPlanStore.js'), import('./examStore.js')]).then(([planStore, examStore]) => {
       if (!active) return;
-      stopPlans = planStore.subscribeStudyPlans(uid, (items) => { if (active) { setNotificationPlans(items); plansReady = true; markDataReady(); } }, () => { plansReady = true; markDataReady(); });
-      stopExams = examStore.subscribeExams(uid, (items) => { if (active) { setNotificationExams(items); examsReady = true; markDataReady(); } }, () => { examsReady = true; markDataReady(); });
+      stopPlans = planStore.subscribeStudyPlans(uid, (items) => {
+        if (!active) return;
+        setNotificationPlans(items);
+        setPlanCountSource({ uid, workspaceId: activeWorkspaceId });
+        plansReady = true;
+        markDataReady();
+      }, () => {
+        if (!active) return;
+        setPlanCountSource(null);
+        plansReady = true;
+        markDataReady();
+      });
+      stopExams = examStore.subscribeExams(uid, (items) => {
+        if (!active) return;
+        setNotificationExams(items);
+        setExamCountSource({ uid, workspaceId: activeWorkspaceId });
+        examsReady = true;
+        markDataReady();
+      }, () => {
+        if (!active) return;
+        setExamCountSource(null);
+        examsReady = true;
+        markDataReady();
+      });
     }).catch(() => { if (active) setNotificationDataReady(true); });
     return () => { active = false; stopPlans(); stopExams(); };
+  }, [user?.uid, activeWorkspaceId]);
+
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) {
+      setRevisionBadgeData({ records: [], cards: [], decks: [] });
+      setRevisionCountSource(null);
+      return undefined;
+    }
+    let active = true;
+    let failed = false;
+    const loaded = new Set();
+    let stops = [];
+    const markLoaded = (key) => {
+      loaded.add(key);
+      if (active && !failed && loaded.size === 3) setRevisionCountSource({ uid, workspaceId: activeWorkspaceId });
+    };
+    const onError = () => {
+      if (!active) return;
+      failed = true;
+      setRevisionCountSource(null);
+    };
+    setRevisionBadgeData({ records: [], cards: [], decks: [] });
+    setRevisionCountSource(null);
+    import('./revisionStore.js').then((store) => {
+      if (!active) return;
+      stops = [
+        store.subscribeRevisionRecords(uid, (items) => {
+          if (!active) return;
+          setRevisionBadgeData((current) => ({ ...current, records: items }));
+          markLoaded('records');
+        }, onError),
+        store.subscribeFlashcards(uid, (items) => {
+          if (!active) return;
+          setRevisionBadgeData((current) => ({ ...current, cards: items }));
+          markLoaded('cards');
+        }, onError),
+        store.subscribeFlashcardDecks(uid, (items) => {
+          if (!active) return;
+          setRevisionBadgeData((current) => ({ ...current, decks: items }));
+          markLoaded('decks');
+        }, onError),
+      ];
+    }).catch(onError);
+    return () => { active = false; stops.forEach((stop) => stop()); };
   }, [user?.uid, activeWorkspaceId]);
 
   useEffect(() => {
@@ -665,7 +749,7 @@ function App() {
       <div className="nav-caption">YOUR SPACE</div>
       <nav className="side-nav" aria-label="Main navigation">
         {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`#/${id}`} onMouseEnter={() => prefetchRouteChunk(id)} onFocus={() => prefetchRouteChunk(id)} onClick={() => setMobileOpen(false)} className={`nav-link ${route === id ? 'nav-active' : ''}`} aria-current={route === id ? 'page' : undefined}>
-          <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{id === 'tasks' && <span className="nav-count">4</span>}
+          <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{id === 'planner' && planCountReady && todayPlanCount > 0 && <span className="nav-count" title={`${todayPlanCount} open plan${todayPlanCount === 1 ? '' : 's'} today`}>{todayPlanCount}</span>}{id === 'tasks' && planCountReady && openTaskCount > 0 && <span className="nav-count" title={`${openTaskCount} open task${openTaskCount === 1 ? '' : 's'}`}>{openTaskCount}</span>}{id === 'examinations' && examCountReady && upcomingExamCount > 0 && <span className="nav-count" title={`${upcomingExamCount} upcoming examination${upcomingExamCount === 1 ? '' : 's'}`}>{upcomingExamCount}</span>}{id === 'revision' && revisionCountReady && dueRevisionCount > 0 && <span className="nav-count" title={`${dueRevisionCount} due revision item${dueRevisionCount === 1 ? '' : 's'}`}>{dueRevisionCount}</span>}
         </a>)}
       </nav>
       <div className="sidebar-bottom"><div className="profile-row"><span className="avatar">{userInitials(user)}</span><span className="profile-name"><strong title={user?.displayName || user?.email || 'Student'}>{user?.displayName || user?.email || 'Student'}</strong><small title={user?.email || 'Student account'}>{user?.email || 'Student account'}</small></span><button className="profile-signout" aria-label="Log out" title="Log out" onClick={handleSignOut}><LogOut size={16} /></button></div>

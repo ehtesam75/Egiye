@@ -42,6 +42,10 @@ export function isTaskOpen(plan = {}) {
   return status !== 'Completed' && status !== 'Skipped';
 }
 
+export function countOpenPlansForDate(plans = [], date) {
+  return plans.filter((plan) => plan.scheduledDate === date && isTaskOpen(plan)).length;
+}
+
 export function isTaskCompleted(plan = {}) {
   return taskStatus(plan) === 'Completed';
 }

@@ -60,6 +60,13 @@ export function revisionConsistency(records = [], days = 30, today = localDateKe
   return { completed, scheduled: inWindow.length, percentage: inWindow.length ? completed / inWindow.length * 100 : 0 };
 }
 
+export function countDueRevisionItems({ records = [], cards = [], decks = [] } = {}, today = localDateKey()) {
+  const activeDeckIds = new Set(decks.filter((deck) => deck.status !== 'archived').map((deck) => deck.id));
+  const dueTopics = records.filter((item) => item.kind === 'topic' && item.status === 'scheduled' && item.scheduledDate && item.scheduledDate <= today).length;
+  const dueCards = cards.filter((card) => card.status !== 'archived' && activeDeckIds.has(card.deckId) && (!card.dueDate || card.dueDate <= today)).length;
+  return dueTopics + dueCards;
+}
+
 function timestampMillis(value) {
   if (typeof value?.toMillis === 'function') return value.toMillis();
   if (typeof value?.seconds === 'number') return value.seconds * 1000;

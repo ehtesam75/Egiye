@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextCompletionTimestamp } from '../src/taskProgress.js';
+import { countOpenPlansForDate, nextCompletionTimestamp } from '../src/taskProgress.js';
+
+test('counts only open plans scheduled for the selected date', () => {
+  const plans = [
+    { scheduledDate: '2026-12-23', taskStatus: 'Not Started' },
+    { scheduledDate: '2026-12-23', taskStatus: 'In Progress' },
+    { scheduledDate: '2026-12-23', taskStatus: 'Completed' },
+    { scheduledDate: '2026-12-23', taskStatus: 'Skipped' },
+    { scheduledDate: '2026-12-24', taskStatus: 'Not Started' },
+  ];
+
+  assert.equal(countOpenPlansForDate(plans, '2026-12-23'), 2);
+});
 
 test('preserves the original completion timestamp while a task stays completed', () => {
   const original = { seconds: 100 };
