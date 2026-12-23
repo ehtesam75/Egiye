@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword,
+  browserLocalPersistence, createUserWithEmailAndPassword,
   onAuthStateChanged, reload, sendEmailVerification, sendPasswordResetEmail,
   setPersistence, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile,
 } from 'firebase/auth';
@@ -584,11 +584,11 @@ function App() {
     else if (profile?.completed && isOnboardingRoute && !editing && !showingCompletion) window.location.hash = '#/dashboard';
   }, [authReady, profile, profileError, profileReady, route, user]);
 
-  const handleLogin = async ({ email, password, remember }) => {
+  const handleLogin = async ({ email, password }) => {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
       if (!auth) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
-      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+      await setPersistence(auth, browserLocalPersistence);
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       setUser(credential.user);
       if (!credential.user.emailVerified) {
@@ -1435,7 +1435,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
     if (isRegister && values.password !== values.confirmPassword) return setLocalError('Your passwords do not match.');
     if (isRegister && String(values.fullName || '').trim().length < 2) return setLocalError('Enter your full name.');
     if (isRegister && !values.acceptTerms) return setLocalError('Accept the terms to create your account.');
-    onSubmit({ ...values, remember: values.remember === 'on' });
+    onSubmit(values);
   };
   const title = isRegister ? 'Begin where you are.' : isForgot ? 'Reset your password.' : 'Welcome back.';
   const description = isRegister ? 'Create an account and make room for progress.' : isForgot ? 'We’ll email you a secure link to choose a new password.' : 'Sign in to pick up where you left off.';
@@ -1449,7 +1449,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
         <label>Email address<div className="input-wrap"><Mail size={17} /><input name="email" type="email" placeholder="you@example.com" autoComplete="email" required disabled={loading || !configured} /></div></label>
         {!isForgot && <label>Password<div className="input-wrap"><LockKeyhole size={17} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder={isRegister ? 'At least 8 characters' : 'Your password'} autoComplete={isLogin ? 'current-password' : 'new-password'} minLength="8" required disabled={loading || !configured} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} disabled={loading}><span>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</span></button></div></label>}
         {isRegister && <label>Confirm password<div className="input-wrap"><LockKeyhole size={17} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Enter your password again" autoComplete="new-password" minLength="8" required disabled={loading || !configured} /></div></label>}
-        {isLogin && <div className="auth-form-row"><label className="remember"><input type="checkbox" name="remember" defaultChecked disabled={loading || !configured} /> Keep me signed in</label><a href="#/forgot-password">Forgot password?</a></div>}
+        {isLogin && <div className="auth-form-row"><a href="#/forgot-password">Forgot password?</a></div>}
         {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I agree to Egiye’s <a href="#/terms">Terms &amp; Conditions</a> and acknowledge the <a href="#/privacy">Privacy Policy</a>.</span></label>}
         <button className="primary-button auth-submit" type="submit" disabled={loading || !configured}>{loading ? <><LoaderCircle size={16} className="auth-spinner" /> Please wait…</> : <>{isForgot ? 'Send reset link' : isLogin ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>}</button>
         {localError && <span className="auth-local-error" role="alert">{localError}</span>}
