@@ -125,6 +125,23 @@ const descriptions = {
   settings: ['Settings', 'Make Egiye feel like your own space for learning.'],
 };
 
+const standalonePageTitles = {
+  home: 'Egiye - Study Smarter',
+  login: 'Sign in | Egiye',
+  register: 'Create account | Egiye',
+  'forgot-password': 'Reset password | Egiye',
+  'verify-email': 'Verify email | Egiye',
+  onboarding: 'Your learning profile | Egiye',
+  privacy: 'Privacy Policy | Egiye',
+  terms: 'Terms & Conditions | Egiye',
+};
+
+function getPageTitle(route) {
+  if (standalonePageTitles[route]) return standalonePageTitles[route];
+  const section = sections.find((item) => item.id === route);
+  return `${section?.label || 'Dashboard'} | Egiye`;
+}
+
 function Logo({ light = false, href = '#/' }) {
   return <a className={`brand ${light ? 'brand-light' : ''}`} href={href} aria-label={href === '#/dashboard' ? 'Egiye dashboard' : 'Egiye home'}>
     <span className="brand-mark"><span /><span /><span /></span>
@@ -134,6 +151,7 @@ function Logo({ light = false, href = '#/' }) {
 
 function App() {
   const [route, setRoute] = useState(readRoute);
+  const pageTitleRef = useRef('');
   const [locationHash, setLocationHash] = useState(window.location.hash);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -199,6 +217,12 @@ function App() {
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
+
+  useEffect(() => {
+    const title = getPageTitle(route);
+    pageTitleRef.current = title;
+    document.title = title;
+  }, [route]);
 
   useEffect(() => {
     if (route !== 'login' || !firebaseConfigured) return undefined;
@@ -490,11 +514,10 @@ function App() {
     let currentSession = null;
     let notifiedSessionId = '';
     const notifiedSessions = getBrowserFiredIds(browserFiredRef, user.uid, activeWorkspaceId);
-    const originalTitle = document.title;
     let stopSession = () => {};
     import('./studySessionStore.js').then(({ subscribeCurrentStudySession }) => {
       if (active) stopSession = subscribeCurrentStudySession(user.uid, (item) => {
-        if (notifiedSessionId && (!item || item.id !== notifiedSessionId)) document.title = originalTitle;
+        if (notifiedSessionId && (!item || item.id !== notifiedSessionId)) document.title = pageTitleRef.current;
         currentSession = item;
       }, () => {});
     }).catch(() => {});
@@ -511,7 +534,7 @@ function App() {
         } catch { /* Study Mode shows the in-app timer state. */ }
       }
     }, 1000);
-    return () => { active = false; window.clearInterval(interval); stopSession(); if (document.title === 'Countdown complete · Egiye') document.title = originalTitle; };
+    return () => { active = false; window.clearInterval(interval); stopSession(); if (document.title === 'Countdown complete · Egiye') document.title = pageTitleRef.current; };
   }, [activeWorkspaceId, browserFiredRef, notificationPreferences.browserNotifications, notificationPreferences.studyReminders, user?.uid]);
 
   const retryProfileLoad = async () => {

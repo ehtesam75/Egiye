@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 
 const SUPPORT_EMAIL = 'ehtesamzunnuryn@gmail.com';
@@ -106,11 +105,6 @@ function TermsAndConditions() {
 
 export default function LegalPage({ type, logoHref = '#/' }) {
   const isPrivacy = type === 'privacy';
-  useEffect(() => {
-    const previousTitle = document.title;
-    document.title = `${isPrivacy ? 'Privacy Policy' : 'Terms & Conditions'} | Egiye`;
-    return () => { document.title = previousTitle; };
-  }, [isPrivacy]);
   return <main className="legal-page">
     <header className="legal-page-header"><LegalLogo href={logoHref} /><a href={logoHref}><ArrowLeft size={15} aria-hidden="true" /> Back to {logoHref === '#/dashboard' ? 'dashboard' : 'Egiye'}</a></header>
     <article className="legal-document">
