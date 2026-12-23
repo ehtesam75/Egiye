@@ -170,6 +170,18 @@
   margin: 0;
 }
 
+.hero-week-ring {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+}
+
+.hero-week-ring > span {
+  font-size: var(--font-meta);
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .footer-legal-notes > div {
   width: 100%;
   box-sizing: border-box;
