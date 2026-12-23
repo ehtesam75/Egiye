@@ -10,6 +10,27 @@
 }
 body { font-size: var(--font-body); line-height: 1.5; }
 
+.form-field-heading {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.required-star { color: #b65f4c; font-weight: 700; }
+.optional-label {
+  color: #89958b;
+  font-size: var(--font-meta);
+  font-weight: 400;
+}
+.planner-form label>.form-field-heading,
+.subject-editor-form label>.form-field-heading,
+.task-form label>.form-field-heading {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.planner-form label>.form-field-heading { margin-left: 0; }
+
 /* Workspace navigation and shared controls */
 .eyebrow,
 .nav-caption,
