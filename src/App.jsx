@@ -920,10 +920,12 @@ function LandingPage({ logoHref = '#/' }) {
     </main>
 
     <footer className="public-footer">
-      <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Smarter. Learn Better. Move Forward.</span></div>
-        <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}{linkTo('about','About')}<a href="#/login">Login</a><a href="#/register">Get Started Free</a></div>
+      <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p></div>
+        <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}</div>
+        <div className="footer-link-column"><strong>Contact</strong><a href="mailto:ehtesamzunnuryn@gmail.com">ehtesamzunnuryn@gmail.com</a></div>
+        <div className="footer-link-column"><strong>Legal</strong><a href="#/privacy">Privacy Policy</a><a href="#/terms">Terms &amp; Conditions</a></div>
       </div>
-      <div className="footer-legal-notes"><div><a href="#/privacy">Privacy Policy</a><a href="#/terms">Terms &amp; Conditions</a><span>© {new Date().getFullYear()} Egiye</span></div></div>
+      <div className="footer-legal-notes"><div><span className="footer-copyright">© {new Date().getFullYear()} Egiye. All rights reserved.</span><span className="footer-tagline">Plan Smarter. Learn Better. Move Forward.</span></div></div>
     </footer>
   </div>;
 }

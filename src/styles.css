@@ -131,3 +131,13 @@
 .workspace-dialog-actions>.workspace-dialog-submit:hover:not(:disabled){border-color:#315f40;background:#315f40}
 .workspace-dialog-error{padding:9px 10px;border:1px solid #efd9d5;border-radius:5px;background:#fbf0ee;color:#914b42;font-size:var(--font-small);line-height:1.5}
 @media(max-width:420px){.workspace-dialog{padding:18px}.workspace-dialog-actions{align-items:stretch;flex-direction:column-reverse}.workspace-dialog-actions>button{width:100%}}
+
+.footer-legal-notes > div {
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: space-between;
+}
+
+.footer-legal-notes > div > span {
+  margin-left: 0;
+}

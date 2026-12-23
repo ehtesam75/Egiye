@@ -1,5 +1,21 @@
 .footer-main {
-  grid-template-columns: minmax(0, 1.35fr) minmax(190px, 0.65fr);
+  grid-template-columns: minmax(250px, 1.4fr) repeat(3, minmax(150px, 0.8fr));
+}
+
+.footer-link-column > a {
+  overflow-wrap: anywhere;
+}
+
+.footer-legal-notes > div {
+  justify-content: space-between;
+}
+
+.footer-legal-notes > div > span {
+  margin-left: 0;
+}
+
+.footer-tagline {
+  text-align: right;
 }
 
 .legal-page {
@@ -124,12 +140,12 @@
 
 @media (max-width: 600px) {
   .footer-main {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
   }
 
   .footer-brand-column {
-    grid-column: auto;
+    grid-column: 1 / -1;
   }
 
   .legal-page {
