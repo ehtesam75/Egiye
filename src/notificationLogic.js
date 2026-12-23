@@ -27,7 +27,7 @@ export function createNotificationFeed({ plans = [], exams = [], preferences = d
         title: plan.title || 'Study activity',
         detail: `${relativeDate(plan.scheduledDate, today)}${plan.startTime ? ` · ${formatTime(plan.startTime)}` : ''}${plan.subjectName ? ` · ${plan.subjectName}` : ''}`,
         date: `${plan.scheduledDate}T${plan.startTime || '23:59'}`,
-        href: `#/planner?date=${encodeURIComponent(plan.scheduledDate)}`,
+        href: `/planner?date=${encodeURIComponent(plan.scheduledDate)}`,
       }));
   }
 
@@ -46,7 +46,7 @@ export function createNotificationFeed({ plans = [], exams = [], preferences = d
           title: plan.title || 'Task deadline',
           detail: `${overdue ? 'Past due' : 'Due'} ${overdue ? formatDate(plan.deadline) : relativeDate(plan.deadline, today)}${plan.subjectName ? ` · ${plan.subjectName}` : ''}`,
           date: `${plan.deadline}T00:00`,
-          href: `#/tasks?task=${encodeURIComponent(plan.id)}`,
+          href: `/tasks?task=${encodeURIComponent(plan.id)}`,
         });
       });
   }
@@ -59,7 +59,7 @@ export function createNotificationFeed({ plans = [], exams = [], preferences = d
         title: exam.title || 'Upcoming examination',
         detail: `${relativeDate(exam.examDate, today)}${exam.examTime ? ` · ${formatTime(exam.examTime)}` : ''}${exam.subjectName ? ` · ${exam.subjectName}` : ''}`,
         date: `${exam.examDate}T${exam.examTime || '23:59'}`,
-        href: `#/examinations?exam=${encodeURIComponent(exam.id)}`,
+        href: `/examinations?exam=${encodeURIComponent(exam.id)}`,
       }));
   }
 

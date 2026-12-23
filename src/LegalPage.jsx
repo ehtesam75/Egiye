@@ -9,11 +9,11 @@ function SupportLink({ children = SUPPORT_EMAIL, subject }) {
 }
 
 function DocumentLink({ kind, children }) {
-  return <a href={`#/${kind}`}>{children}</a>;
+  return <a href={`/${kind}`}>{children}</a>;
 }
 
 function LegalLogo({ href }) {
-  return <a className="brand" href={href} aria-label={href === '#/dashboard' ? 'Egiye dashboard' : 'Egiye home'}>
+  return <a className="brand" href={href} aria-label={href === '/dashboard' ? 'Egiye dashboard' : 'Egiye home'}>
     <span className="brand-mark"><span /><span /><span /></span>
     <span className="brand-word">Egiye</span>
   </a>;
@@ -103,15 +103,15 @@ function TermsAndConditions() {
   </>;
 }
 
-export default function LegalPage({ type, logoHref = '#/' }) {
+export default function LegalPage({ type, logoHref = '/' }) {
   const isPrivacy = type === 'privacy';
   return <main className="legal-page">
-    <header className="legal-page-header"><LegalLogo href={logoHref} /><a href={logoHref}><ArrowLeft size={15} aria-hidden="true" /> Back to {logoHref === '#/dashboard' ? 'dashboard' : 'Egiye'}</a></header>
+    <header className="legal-page-header"><LegalLogo href={logoHref} /><a href={logoHref}><ArrowLeft size={15} aria-hidden="true" /> Back to {logoHref === '/dashboard' ? 'dashboard' : 'Egiye'}</a></header>
     <article className="legal-document">
       <span className="eyebrow">EGIYE · {isPrivacy ? 'YOUR INFORMATION' : 'SERVICE TERMS'}</span>
       {isPrivacy ? <PrivacyPolicy /> : <TermsAndConditions />}
       <p className="legal-document-links">Also read the <DocumentLink kind={isPrivacy ? 'terms' : 'privacy'}>{isPrivacy ? 'Terms & Conditions' : 'Privacy Policy'}</DocumentLink>.</p>
-      <a className="legal-return-link" href={logoHref}>← Back to {logoHref === '#/dashboard' ? 'dashboard' : 'Egiye'}</a>
+      <a className="legal-return-link" href={logoHref}>← Back to {logoHref === '/dashboard' ? 'dashboard' : 'Egiye'}</a>
     </article>
   </main>;
 }

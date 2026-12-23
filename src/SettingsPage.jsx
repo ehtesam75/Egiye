@@ -25,7 +25,7 @@ export default function SettingsPage({ user, profile, notificationPreferences, p
 
   useEffect(() => setDraft(cleanNotificationPreferences(notificationPreferences)), [notificationPreferences]);
   useEffect(() => {
-    if (new URLSearchParams(window.location.hash.split('?')[1] || '').get('section') !== 'notifications') return undefined;
+    if (new URLSearchParams(window.location.search).get('section') !== 'notifications') return undefined;
     const frame = window.requestAnimationFrame(() => document.getElementById('notifications')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     return () => window.cancelAnimationFrame(frame);
   }, []);
@@ -80,7 +80,7 @@ export default function SettingsPage({ user, profile, notificationPreferences, p
     setFeedback('');
     setError('');
     try {
-      await sendPasswordResetEmail(auth, user.email, { url: `${window.location.origin}/#/login?reset=success` });
+      await sendPasswordResetEmail(auth, user.email, { url: `${window.location.origin}/login?reset=success` });
       setFeedback(`A password reset link was sent to ${user.email}.`);
     } catch (resetError) {
       setError(resetError?.code === 'auth/too-many-requests'
@@ -120,7 +120,7 @@ export default function SettingsPage({ user, profile, notificationPreferences, p
           <SettingValue icon={Mail} label="Preferred language" value={study.preferredLanguage} />
           <SettingValue icon={BookOpen} label="Focus areas" value={preferences.focusAreas} />
         </div>
-        <div className="settings-card-footer"><span>Update your study rhythm, availability, and goals</span><a className="settings-text-button" href="#/onboarding?edit=1">Edit study preferences <span aria-hidden="true">→</span></a></div>
+        <div className="settings-card-footer"><span>Update your study rhythm, availability, and goals</span><a className="settings-text-button" href="/onboarding?edit=1">Edit study preferences <span aria-hidden="true">→</span></a></div>
       </section>
 
       <section className="settings-card settings-notifications-card" id="notifications" aria-labelledby="settings-notifications-title">

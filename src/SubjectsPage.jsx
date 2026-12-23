@@ -5,6 +5,7 @@ import {
   Code2, FlaskConical, Globe2, LoaderCircle, Palette, Pencil, Plus,
   RotateCcw, Search, Trash2, X, ArrowUp, TrendingUp,
 } from 'lucide-react';
+import { navigate } from './navigation.js';
 import './subjects.css';
 import { isTopicComplete, progressForCounts, syllabusProgress } from './subjectProgress.js';
 
@@ -15,7 +16,7 @@ const priorityOptions = ['Low', 'Medium', 'High'];
 const difficultyOptions = ['Easy', 'Medium', 'Hard'];
 
 export default function SubjectsPage({ user, subjectId, chapterId, topicId }) {
-  const openList = () => { window.location.hash = '#/subjects'; };
+  const openList = () => { navigate('/subjects'); };
   return subjectId
     ? <SubjectDetails user={user} subjectId={subjectId} chapterId={chapterId} topicId={topicId} onBack={openList} />
     : <SubjectsIndex user={user} />;
@@ -115,9 +116,9 @@ function SubjectCard({ subject, onRestore }) {
   const progress = progressForCounts(topics, completed).percentage || 0;
   return <article className="subject-card" style={{ '--subject-color': subject.color || subjectColors[0] }}>
     <div className="subject-card-top"><span className="subject-card-icon"><Icon size={20} /></span><span className={`subject-priority priority-${(subject.priority || 'Medium').toLowerCase()}`}>{subject.priority || 'Medium'} priority</span></div>
-    <a className="subject-card-main" href={`#/subjects?subject=${encodeURIComponent(subject.id)}`}><h3>{subject.name}</h3><p>{subject.description || 'No description added.'}</p></a>
+    <a className="subject-card-main" href={`/subjects?subject=${encodeURIComponent(subject.id)}`}><h3>{subject.name}</h3><p>{subject.description || 'No description added.'}</p></a>
     <div className="subject-card-progress"><div><span>Syllabus progress</span><strong>{topics ? `${progress}%` : 'No topics yet'}</strong></div><div className="subject-progress-track"><span style={{ width: `${progress}%` }} /></div><small>{completed} of {topics} topics complete · {Number(subject.chapterCount || 0)} chapters</small></div>
-    <div className="subject-card-bottom"><span><CalendarDays size={14} />{subject.targetCompletionDate ? `Target ${formatDate(subject.targetCompletionDate)}` : 'No target date'}</span>{onRestore ? <button type="button" className="subject-card-restore" onClick={onRestore}><RotateCcw size={14} /> Restore</button> : <a href={`#/subjects?subject=${encodeURIComponent(subject.id)}`}>Open subject <ArrowRight size={14} /></a>}</div>
+    <div className="subject-card-bottom"><span><CalendarDays size={14} />{subject.targetCompletionDate ? `Target ${formatDate(subject.targetCompletionDate)}` : 'No target date'}</span>{onRestore ? <button type="button" className="subject-card-restore" onClick={onRestore}><RotateCcw size={14} /> Restore</button> : <a href={`/subjects?subject=${encodeURIComponent(subject.id)}`}>Open subject <ArrowRight size={14} /></a>}</div>
   </article>;
 }
 
@@ -252,7 +253,7 @@ function SubjectDetails({ user, subjectId, chapterId, topicId, onBack }) {
     {feedback && <div className="subjects-feedback" role="status"><Check size={15} />{feedback}<button aria-label="Dismiss message" onClick={() => setFeedback('')}><X size={14} /></button></div>}
     <section className="subject-detail-hero" style={{ '--subject-color': subject.color || subjectColors[0] }}>
       <div className="subject-detail-main"><span className="subject-detail-icon"><Icon size={25} /></span><div><div className="subject-detail-kicker">{subject.status === 'archived' ? 'ARCHIVED SUBJECT' : 'SUBJECT'}</div><h1>{subject.name}</h1><p>{subject.description || 'Add a description to keep the purpose of this subject clear.'}</p><div className="subject-detail-tags"><span className={`subject-priority priority-${(subject.priority || 'Medium').toLowerCase()}`}>{subject.priority || 'Medium'} priority</span><span><CalendarDays size={14} />{subject.targetCompletionDate ? `Target ${formatDate(subject.targetCompletionDate)}` : 'No target completion date'}</span></div></div></div>
-      <div className="subject-detail-actions"><a className="subject-resource-link" href={`#/resources?subject=${encodeURIComponent(subjectId)}`}>Resources &amp; notes</a><button type="button" onClick={() => setEditSubject(true)} disabled={busy}><Pencil size={15} /> Edit</button><button type="button" onClick={archive} disabled={busy}>{subject.status === 'archived' ? <><RotateCcw size={15} /> Restore</> : <><Archive size={15} /> Archive</>}</button><button type="button" className="subject-delete-button" onClick={removeSubject} disabled={busy}><Trash2 size={15} /> Delete</button></div>
+      <div className="subject-detail-actions"><a className="subject-resource-link" href={`/resources?subject=${encodeURIComponent(subjectId)}`}>Resources &amp; notes</a><button type="button" onClick={() => setEditSubject(true)} disabled={busy}><Pencil size={15} /> Edit</button><button type="button" onClick={archive} disabled={busy}>{subject.status === 'archived' ? <><RotateCcw size={15} /> Restore</> : <><Archive size={15} /> Archive</>}</button><button type="button" className="subject-delete-button" onClick={removeSubject} disabled={busy}><Trash2 size={15} /> Delete</button></div>
     </section>
 
     <section className="subject-detail-stats" aria-label="Subject progress summary">
@@ -292,7 +293,7 @@ function ChapterCard({ chapter, subjectId, index, total, collapsed, busy, onTogg
 
 function TopicRow({ topic, subjectId, chapterId, busy, onEdit, onDelete, onStatusChange }) {
   const context = `subject=${encodeURIComponent(subjectId)}&chapter=${encodeURIComponent(chapterId)}&topic=${encodeURIComponent(topic.id)}`;
-  return <article className="subject-topic-row" data-topic-id={topic.id}><span className={`topic-status-dot topic-status-${statusClass(topic.status)}`} aria-hidden="true" /><div className="subject-topic-main"><strong>{topic.name}</strong>{topic.description && <p>{topic.description}</p>}<div className="subject-topic-tags"><span>{topic.difficulty || 'Medium'}</span><span>{topic.priority || 'Medium'} priority</span>{topic.estimatedMinutes && <span>{topic.estimatedMinutes} min</span>}{topic.targetCompletionDate && <span>Target {formatDate(topic.targetCompletionDate)}</span>}</div><div className="subject-topic-resource-actions"><a href={`#/resources?${context}`}>Linked materials</a><a href={`#/resources?${context}&action=create-note`}>Create note</a></div></div><label className="topic-status-select"><span className="sr-only">Status for {topic.name}</span><select value={statusOptions.includes(topic.status) ? topic.status : 'Not Started'} onChange={(event) => onStatusChange(event.target.value)} disabled={busy}>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><button className="topic-icon-action" aria-label={`Edit ${topic.name}`} onClick={onEdit} disabled={busy}><Pencil size={15} /></button><button className="topic-icon-action topic-delete" aria-label={`Delete ${topic.name}`} onClick={onDelete} disabled={busy}><Trash2 size={15} /></button></article>;
+  return <article className="subject-topic-row" data-topic-id={topic.id}><span className={`topic-status-dot topic-status-${statusClass(topic.status)}`} aria-hidden="true" /><div className="subject-topic-main"><strong>{topic.name}</strong>{topic.description && <p>{topic.description}</p>}<div className="subject-topic-tags"><span>{topic.difficulty || 'Medium'}</span><span>{topic.priority || 'Medium'} priority</span>{topic.estimatedMinutes && <span>{topic.estimatedMinutes} min</span>}{topic.targetCompletionDate && <span>Target {formatDate(topic.targetCompletionDate)}</span>}</div><div className="subject-topic-resource-actions"><a href={`/resources?${context}`}>Linked materials</a><a href={`/resources?${context}&action=create-note`}>Create note</a></div></div><label className="topic-status-select"><span className="sr-only">Status for {topic.name}</span><select value={statusOptions.includes(topic.status) ? topic.status : 'Not Started'} onChange={(event) => onStatusChange(event.target.value)} disabled={busy}>{statusOptions.map((status) => <option key={status}>{status}</option>)}</select></label><button className="topic-icon-action" aria-label={`Edit ${topic.name}`} onClick={onEdit} disabled={busy}><Pencil size={15} /></button><button className="topic-icon-action topic-delete" aria-label={`Delete ${topic.name}`} onClick={onDelete} disabled={busy}><Trash2 size={15} /></button></article>;
 }
 
 function SummaryCard({ label, value, icon: Icon }) {

@@ -10,6 +10,27 @@
       "**/.*",
       "**/node_modules/**"
     ],
+    "rewrites": [
+      { "source": "/analytics", "destination": "/index.html" },
+      { "source": "/dashboard", "destination": "/index.html" },
+      { "source": "/examinations", "destination": "/index.html" },
+      { "source": "/forgot-password", "destination": "/index.html" },
+      { "source": "/goals", "destination": "/index.html" },
+      { "source": "/habits", "destination": "/index.html" },
+      { "source": "/login", "destination": "/index.html" },
+      { "source": "/onboarding", "destination": "/index.html" },
+      { "source": "/planner", "destination": "/index.html" },
+      { "source": "/privacy", "destination": "/index.html" },
+      { "source": "/register", "destination": "/index.html" },
+      { "source": "/resources", "destination": "/index.html" },
+      { "source": "/revision", "destination": "/index.html" },
+      { "source": "/settings", "destination": "/index.html" },
+      { "source": "/study-mode", "destination": "/index.html" },
+      { "source": "/subjects", "destination": "/index.html" },
+      { "source": "/tasks", "destination": "/index.html" },
+      { "source": "/terms", "destination": "/index.html" },
+      { "source": "/verify-email", "destination": "/index.html" }
+    ],
     "headers": [
       {
         "source": "/assets/**",

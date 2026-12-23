@@ -19,8 +19,8 @@ test('notification feed combines upcoming study activities, deadlines, and exami
 
   assert.deepEqual(items.map((item) => item.id), ['deadline:task-1:2026-05-04', 'study:study-1:2026-05-05', 'exam:exam-1:2026-05-08']);
   assert.match(items[0].detail, /Past due/);
-  assert.equal(items[1].href, '#/planner?date=2026-05-05');
-  assert.equal(items[2].href, '#/examinations?exam=exam-1');
+  assert.equal(items[1].href, '/planner?date=2026-05-05');
+  assert.equal(items[2].href, '/examinations?exam=exam-1');
 });
 
 test('notification preferences control inbox categories', () => {

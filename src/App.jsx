@@ -29,6 +29,7 @@ import {
   loadReadNotificationIds, saveReadNotificationIds,
 } from './notificationLogic.js';
 import { activateWorkspace, DEFAULT_WORKSPACE, getActiveWorkspaceId, readSavedWorkspaceId, resolveWorkspaceId } from './workspaceContext.js';
+import { handleAppLinkClick, navigate } from './navigation.js';
 
 const AnalyticsPage = lazy(() => import('./AnalyticsPage.jsx'));
 const LazyPlannerPage = lazy(() => import('./PlannerPage.jsx'));
@@ -145,8 +146,8 @@ function getPageTitle(route) {
   return `${section?.label || 'Dashboard'} | Egiye`;
 }
 
-function Logo({ light = false, href = '#/' }) {
-  return <a className={`brand ${light ? 'brand-light' : ''}`} href={href} aria-label={href === '#/dashboard' ? 'Egiye dashboard' : 'Egiye home'}>
+function Logo({ light = false, href = '/' }) {
+  return <a className={`brand ${light ? 'brand-light' : ''}`} href={href} aria-label={href === '/dashboard' ? 'Egiye dashboard' : 'Egiye home'}>
     <span className="brand-mark"><span /><span /><span /></span>
     <span className="brand-word">Egiye</span>
   </a>;
@@ -155,7 +156,7 @@ function Logo({ light = false, href = '#/' }) {
 function App() {
   const [route, setRoute] = useState(readRoute);
   const pageTitleRef = useRef('');
-  const [locationHash, setLocationHash] = useState(window.location.hash);
+  const [locationSearch, setLocationSearch] = useState(window.location.search);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -206,7 +207,7 @@ function App() {
     const change = () => {
       const nextRoute = readRoute();
       setRoute(nextRoute);
-      setLocationHash(window.location.hash);
+      setLocationSearch(window.location.search);
       setMobileOpen(false);
       setNoticeOpen(false);
       setProfileMenuOpen(false);
@@ -217,8 +218,12 @@ function App() {
       }
       window.scrollTo(0, 0);
     };
-    window.addEventListener('hashchange', change);
-    return () => window.removeEventListener('hashchange', change);
+    window.addEventListener('popstate', change);
+    document.addEventListener('click', handleAppLinkClick);
+    return () => {
+      window.removeEventListener('popstate', change);
+      document.removeEventListener('click', handleAppLinkClick);
+    };
   }, []);
 
   useEffect(() => {
@@ -567,27 +572,27 @@ function App() {
     if (!isPrivateRoute && !isOnboardingRoute && route !== 'verify-email' && !isHomeRoute) return;
     if (!user) {
       if (isHomeRoute) return;
-      window.location.hash = `#/login?next=${encodeURIComponent(isPrivateRoute ? route : 'dashboard')}`;
+      navigate(`/login?next=${encodeURIComponent(isPrivateRoute ? route : 'dashboard')}`);
       return;
     }
     if (!user.emailVerified) {
-      if (route !== 'verify-email') window.location.hash = '#/verify-email';
+      if (route !== 'verify-email') navigate('/verify-email');
       return;
     }
     if (!profileReady || profileError) return;
     if (isHomeRoute) {
-      window.location.hash = profile?.completed ? '#/dashboard' : '#/onboarding';
+      navigate(profile?.completed ? '/dashboard' : '/onboarding');
       return;
     }
     if (route === 'verify-email') {
-      window.location.hash = profile?.completed ? '#/dashboard' : '#/onboarding';
+      navigate(profile?.completed ? '/dashboard' : '/onboarding');
       return;
     }
-    const onboardingQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    const onboardingQuery = new URLSearchParams(window.location.search);
     const editing = onboardingQuery.get('edit') === '1';
     const showingCompletion = onboardingQuery.get('complete') === '1';
-    if (!profile?.completed && !isOnboardingRoute) window.location.hash = '#/onboarding';
-    else if (profile?.completed && isOnboardingRoute && !editing && !showingCompletion) window.location.hash = '#/dashboard';
+    if (!profile?.completed && !isOnboardingRoute) navigate('/onboarding');
+    else if (profile?.completed && isOnboardingRoute && !editing && !showingCompletion) navigate('/dashboard');
   }, [authReady, profile, profileError, profileReady, route, user]);
 
   const handleLogin = async ({ email, password }) => {
@@ -597,10 +602,10 @@ function App() {
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       setUser(credential.user);
       if (!credential.user.emailVerified) {
-        window.location.hash = '#/verify-email';
+        navigate('/verify-email');
         return;
       }
-      window.location.hash = `#/${getNextRoute()}`;
+      navigate(`/${getNextRoute()}`);
     } catch (error) {
       setAuthError(authErrorText(error));
     } finally { setAuthBusy(false); }
@@ -615,13 +620,13 @@ function App() {
       accountCreated = true;
       await updateProfile(credential.user, { displayName: fullName.trim() });
       setUser(credential.user);
-      await sendEmailVerification(credential.user, { url: `${window.location.origin}/#/verify-email` });
-      window.location.hash = '#/verify-email';
+      await sendEmailVerification(credential.user, { url: `${window.location.origin}/verify-email` });
+      navigate('/verify-email');
     } catch (error) {
       if (accountCreated && auth.currentUser && !auth.currentUser.emailVerified) {
         setUser(auth.currentUser);
         setAuthError(`Your account was created, but the verification email could not be sent. ${authErrorText(error)}`);
-        window.location.hash = '#/verify-email';
+        navigate('/verify-email');
       } else setAuthError(authErrorText(error));
     } finally { setAuthBusy(false); }
   };
@@ -630,7 +635,7 @@ function App() {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
       if (!auth) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
-      await sendPasswordResetEmail(auth, email.trim(), { url: `${window.location.origin}/#/login?reset=success` });
+      await sendPasswordResetEmail(auth, email.trim(), { url: `${window.location.origin}/login?reset=success` });
       setAuthSuccess('If an account exists for that email, a password reset link is on its way. Check your inbox and spam folder.');
     } catch (error) {
       if (error?.code === 'auth/user-not-found') setAuthSuccess('If an account exists for that email, a password reset link is on its way. Check your inbox and spam folder.');
@@ -644,7 +649,7 @@ function App() {
       if (!auth || !googleProvider) throw new Error('Firebase is not configured. Add the VITE_FIREBASE_* values to .env.local and restart the app.');
       const credential = await signInWithPopup(auth, googleProvider);
       setUser(credential.user);
-      window.location.hash = `#/${getNextRoute()}`;
+      navigate(`/${getNextRoute()}`);
     } catch (error) { setAuthError(authErrorText(error)); }
     finally { setAuthBusy(false); }
   };
@@ -653,13 +658,13 @@ function App() {
     if (!auth) return;
     await signOut(auth);
     setUser(null);
-    window.location.hash = '#/';
+    navigate('/');
   };
 
   const resendVerification = async () => {
     setAuthError(''); setAuthSuccess(''); setAuthBusy(true);
     try {
-      await sendEmailVerification(user, { url: `${window.location.origin}/#/verify-email` });
+      await sendEmailVerification(user, { url: `${window.location.origin}/verify-email` });
       setAuthSuccess('A fresh verification link has been sent.');
     } catch (error) { setAuthError(authErrorText(error)); }
     finally { setAuthBusy(false); }
@@ -671,7 +676,7 @@ function App() {
       await reload(user);
       if (auth.currentUser?.emailVerified) {
         setUser(auth.currentUser);
-        window.location.hash = '#/dashboard';
+        navigate('/dashboard');
       } else setAuthError('Your email is not verified yet. Open the link we sent, then try again.');
     } catch (error) { setAuthError(authErrorText(error)); }
     finally { setAuthBusy(false); }
@@ -739,29 +744,29 @@ function App() {
 
   const workspaceRoute = sections.some((section) => section.id === route);
   const activeWorkspace = workspaces.find((item) => item.id === activeWorkspaceId) || DEFAULT_WORKSPACE;
-  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && !['home', 'privacy', 'terms'].includes(route)) return <AuthLoading user={user} />;
+  if ((!authReady || (user && !profileReady && route !== 'verify-email')) && !['privacy', 'terms'].includes(route)) return <AuthLoading user={user} />;
   // Keep workspace content out of the render tree while the hash redirect runs.
   // The redirect effect alone would allow a brief private-page flash on direct visits.
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
   if (workspaceRoute && !profileError && !profile?.completed) return <AuthLoading />;
   if (route === 'login' || route === 'register' || route === 'forgot-password') {
-    return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} logoHref={user ? '#/dashboard' : '#/'} />;
+    return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} logoHref={user ? '/dashboard' : '/'} />;
   }
-  if (route === 'verify-email') return <VerificationPage user={user} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onResend={resendVerification} onCheck={checkVerification} onSignOut={handleSignOut} logoHref={user ? '#/dashboard' : '#/'} />;
+  if (route === 'verify-email') return <VerificationPage user={user} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onResend={resendVerification} onCheck={checkVerification} onSignOut={handleSignOut} logoHref={user ? '/dashboard' : '/'} />;
   if (route === 'onboarding') {
-    if (profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref={user ? '#/dashboard' : '#/'} />;
-    return <OnboardingWizard user={user} initialProfile={profile} editing={new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit') === '1'} completionView={new URLSearchParams(window.location.hash.split('?')[1] || '').get('complete') === '1'} onSave={handleSaveOnboarding} onExit={() => { window.location.hash = profile?.completed ? '#/dashboard' : '#/'; }} onSignOut={handleSignOut} />;
+    if (profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref={user ? '/dashboard' : '/'} />;
+    return <OnboardingWizard user={user} initialProfile={profile} editing={new URLSearchParams(window.location.search).get('edit') === '1'} completionView={new URLSearchParams(window.location.search).get('complete') === '1'} onSave={handleSaveOnboarding} onExit={() => { navigate(profile?.completed ? '/dashboard' : '/'); }} onSignOut={handleSignOut} />;
   }
-  if (workspaceRoute && user && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref="#/dashboard" />;
-  if (route === 'privacy' || route === 'terms') return <LegalPage type={route} logoHref={user ? '#/dashboard' : '#/'} />;
-  if (route === 'home') return <LandingPage logoHref={user ? '#/dashboard' : '#/'} />;
+  if (workspaceRoute && user && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref="/dashboard" />;
+  if (route === 'privacy' || route === 'terms') return <LegalPage type={route} logoHref={user ? '/dashboard' : '/'} />;
+  if (route === 'home') return <LandingPage logoHref={user ? '/dashboard' : '/'} />;
 
   const active = sections.find((item) => item.id === route) || sections[0];
   const date = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   return <div className="app-shell">
     {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
-      <div className="sidebar-head"><Logo href="#/dashboard" /><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
+      <div className="sidebar-head"><Logo href="/dashboard" /><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="workspace-menu-wrap" ref={workspaceMenuWrapRef}>
         <button ref={workspaceMenuTriggerRef} type="button" className={`workspace-switch ${workspaceMenuOpen ? 'workspace-switch-open' : ''}`} aria-label={`Current workspace: ${activeWorkspace.name}`} aria-haspopup="menu" aria-expanded={workspaceMenuOpen} aria-controls="workspace-menu" onClick={() => { setProfileMenuOpen(false); setWorkspaceMenuOpen((open) => !open); }}>
           <span className="workspace-icon">{activeWorkspace.name.slice(0, 1).toUpperCase()}</span><span><strong>{activeWorkspace.name}</strong><small>Personal workspace</small></span><ChevronDown size={15} />
@@ -777,7 +782,7 @@ function App() {
       </div>
       <div className="nav-caption">YOUR SPACE</div>
       <nav className="side-nav" aria-label="Main navigation">
-        {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`#/${id}`} onMouseEnter={() => prefetchRouteChunk(id)} onFocus={() => prefetchRouteChunk(id)} onClick={() => setMobileOpen(false)} className={`nav-link ${route === id ? 'nav-active' : ''}`} aria-current={route === id ? 'page' : undefined}>
+        {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`/${id}`} onMouseEnter={() => prefetchRouteChunk(id)} onFocus={() => prefetchRouteChunk(id)} onClick={() => setMobileOpen(false)} className={`nav-link ${route === id ? 'nav-active' : ''}`} aria-current={route === id ? 'page' : undefined}>
           <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{id === 'planner' && planCountReady && todayPlanCount > 0 && <span className="nav-count" title={`${todayPlanCount} open plan${todayPlanCount === 1 ? '' : 's'} today`}>{todayPlanCount}</span>}{id === 'tasks' && planCountReady && openTaskCount > 0 && <span className="nav-count" title={`${openTaskCount} open task${openTaskCount === 1 ? '' : 's'}`}>{openTaskCount}</span>}{id === 'examinations' && examCountReady && upcomingExamCount > 0 && <span className="nav-count" title={`${upcomingExamCount} upcoming examination${upcomingExamCount === 1 ? '' : 's'}`}>{upcomingExamCount}</span>}{id === 'revision' && revisionCountReady && dueRevisionCount > 0 && <span className="nav-count" title={`${dueRevisionCount} due revision item${dueRevisionCount === 1 ? '' : 's'}`}>{dueRevisionCount}</span>}
         </a>)}
       </nav>
@@ -790,29 +795,34 @@ function App() {
         <div className="topbar-right"><span className="top-date">{date}</span><div className="notice-wrap" ref={noticeWrapRef}><button className={`icon-button notification-button ${noticeOpen ? 'notice-active' : ''}`} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={noticeOpen} aria-controls="notification-popover" onClick={() => { setProfileMenuOpen(false); setNoticeOpen((open) => !open); }}><Bell size={19} />{unreadCount > 0 && <i aria-hidden="true" />}</button>
           {noticeOpen && <div className="notice-popover" id="notification-popover" role="dialog" aria-label="Notifications"><div className="notice-heading"><div><strong>Notifications</strong><span>{unreadCount} unread</span></div>{unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead}>Mark all read</button>}</div>
             {notificationItems.length ? <div className="notice-list">{notificationItems.map((item) => { const read = readNotificationIds.has(item.id); const Icon = item.kind === 'exam' ? GraduationCap : item.kind === 'deadline' ? Check : CalendarDays; return <a key={item.id} href={item.href} className={`notice-item ${read ? 'notice-read' : ''}`} onClick={() => markNotificationRead(item.id)}><span className={`notice-item-icon notice-${item.kind}`}><Icon size={15} /></span><span className="notice-item-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>{!read && <i aria-label="Unread" />}</a>; })}</div> : <div className="notice-empty"><span><Bell size={17} /></span><strong>{!notificationPreferencesReady || !notificationDataReady ? 'Loading notifications' : ['studyReminders', 'deadlineReminders', 'examReminders'].some((key) => notificationPreferences[key]) ? 'You’re all caught up' : 'Reminders are paused'}</strong><small>{!notificationPreferencesReady || !notificationDataReady ? 'Checking your saved reminders.' : ['studyReminders', 'deadlineReminders', 'examReminders'].some((key) => notificationPreferences[key]) ? 'Upcoming study activities, deadlines, and exams will appear here.' : 'Turn on the reminders you want in Settings.'}</small></div>}
-            <a className="notice-settings-link" href="#/settings?section=notifications">Manage notification settings <ArrowRight size={13} /></a></div>}</div>
+            <a className="notice-settings-link" href="/settings?section=notifications">Manage notification settings <ArrowRight size={13} /></a></div>}</div>
           <div className="profile-menu-wrap" ref={profileMenuWrapRef}>
             <button ref={profileMenuTriggerRef} type="button" className={`top-profile profile-menu-trigger ${profileMenuOpen ? 'profile-menu-active' : ''}`} aria-label="Open account menu" aria-haspopup="menu" aria-expanded={profileMenuOpen} aria-controls="account-menu" onClick={() => { setNoticeOpen(false); setProfileMenuOpen((open) => !open); }}>
               <span className="avatar avatar-small">{userInitials(user)}</span><ChevronDown size={14} />
             </button>
             {profileMenuOpen && <div className="account-menu" id="account-menu" role="menu" aria-label="Account options">
               <div className="account-menu-heading" role="group" aria-label="Signed-in account"><strong>{user?.displayName || 'Your account'}</strong><span>{user?.email || 'Signed-in account'}</span></div>
-              <a href="#/onboarding?edit=1" role="menuitem" onClick={() => setProfileMenuOpen(false)}><UserRound size={16} /> Profile &amp; preferences</a>
-              <a href="#/settings" role="menuitem" onClick={() => setProfileMenuOpen(false)}><Settings size={16} /> Settings</a>
+              <a href="/onboarding?edit=1" role="menuitem" onClick={() => setProfileMenuOpen(false)}><UserRound size={16} /> Profile &amp; preferences</a>
+              <a href="/settings" role="menuitem" onClick={() => setProfileMenuOpen(false)}><Settings size={16} /> Settings</a>
               <div className="account-menu-divider" role="separator" />
               <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); handleSignOut(); }}><LogOut size={16} /> Sign out</button>
             </div>}
           </div></div>
       </header>
-      <main className="app-content" key={`${user?.uid || ''}:${activeWorkspaceId}`}>{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject') || ''} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter') || ''} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic') || ''} action={new URLSearchParams(locationHash.split('?')[1] || '').get('action') || ''} folderId={new URLSearchParams(locationHash.split('?')[1] || '').get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationHash.split('?')[1] || '').get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationHash.split('?')[1] || '').get('subject')} chapterId={new URLSearchParams(locationHash.split('?')[1] || '').get('chapter')} topicId={new URLSearchParams(locationHash.split('?')[1] || '').get('topic')} /> : route === 'settings' ? <SettingsPageRoute user={user} profile={profile} notificationPreferences={notificationPreferences} preferencesReady={notificationPreferencesReady} onNotificationPreferencesChange={setNotificationPreferences} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
+      <main className="app-content" key={`${user?.uid || ''}:${activeWorkspaceId}:${locationSearch}`}>{route === 'dashboard' ? <Dashboard user={user} profile={profile} /> : route === 'planner' ? <PlannerPageRoute user={user} profile={profile} /> : route === 'goals' ? <GoalsHabitsPage user={user} initialTab="goals" /> : route === 'revision' ? <RevisionPageRoute user={user} /> : route === 'examinations' ? <ExaminationsPageRoute user={user} profile={profile} /> : route === 'resources' ? <ResourcesPageRoute user={user} subjectId={new URLSearchParams(locationSearch).get('subject') || ''} chapterId={new URLSearchParams(locationSearch).get('chapter') || ''} topicId={new URLSearchParams(locationSearch).get('topic') || ''} action={new URLSearchParams(locationSearch).get('action') || ''} folderId={new URLSearchParams(locationSearch).get('folder') || ''} /> : route === 'tasks' ? <TasksPageRoute user={user} selectedTaskId={new URLSearchParams(locationSearch).get('task') || ''} /> : route === 'study-mode' ? <StudyModePageRoute user={user} selectedTaskId={new URLSearchParams(locationSearch).get('task') || ''} /> : route === 'analytics' ? <Suspense fallback={<WorkspacePageLoading label="Loading your analytics…" />}><AnalyticsPage user={user} profile={profile} /></Suspense> : route === 'subjects' ? <SubjectsPageRoute user={user} subjectId={new URLSearchParams(locationSearch).get('subject')} chapterId={new URLSearchParams(locationSearch).get('chapter')} topicId={new URLSearchParams(locationSearch).get('topic')} /> : route === 'settings' ? <SettingsPageRoute user={user} profile={profile} notificationPreferences={notificationPreferences} preferencesReady={notificationPreferencesReady} onNotificationPreferencesChange={setNotificationPreferences} /> : <PlaceholderPage data={descriptions[active.id] || descriptions.planner} icon={active.icon} />}</main>
     </div>
     {workspaceCreateOpen && <WorkspaceCreateDialog busy={workspaceCreateBusy} error={workspaceCreateError} onClose={() => { if (!workspaceCreateBusy) setWorkspaceCreateOpen(false); }} onCreate={handleCreateWorkspace} />}
   </div>;
 }
 
 function readRoute() {
-  const value = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  if (window.location.hash.startsWith('#/')) {
+    const legacyRoute = new URL(window.location.hash.slice(1), window.location.origin);
+    window.history.replaceState({}, '', `${legacyRoute.pathname}${legacyRoute.search}`);
+  }
+  const value = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
   if (value === 'habits') return 'goals';
+  if (value === 'index.html') return 'home';
   return value || 'home';
 }
 
@@ -905,7 +915,7 @@ function completedOnDate(plan, dateKey) {
 }
 
 function getNextRoute() {
-  const query = window.location.hash.split('?')[1] || '';
+  const query = window.location.search;
   const requested = new URLSearchParams(query).get('next');
   return sections.some((section) => section.id === requested) ? requested : 'dashboard';
 }
@@ -951,7 +961,7 @@ function AuthLoading({ user }) {
   return <main className="auth-loading"><span><LoaderCircle size={22} className="auth-spinner" /></span><p>{user ? 'Loading your learning workspace…' : 'Checking your session…'}</p></main>;
 }
 
-function LandingPage({ logoHref = '#/' }) {
+function LandingPage({ logoHref = '/' }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const steps = [
     { number: '01', type: 'plan', icon: CalendarDays, title: 'Plan', text: 'Organise your subjects, topics and study schedule into a week you can follow.' },
@@ -975,7 +985,7 @@ function LandingPage({ logoHref = '#/' }) {
     setMenuOpen(false);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const linkTo = (id, label, className = '') => <a className={className} href={`#${id}`} onClick={(event) => navTo(event, id)}>{label}</a>;
+  const linkTo = (id, label, className = '') => <a className={className} href="/" onClick={(event) => navTo(event, id)}>{label}</a>;
 
   return <div className="landing public-site" id="home">
     <header className="public-nav">
@@ -983,8 +993,8 @@ function LandingPage({ logoHref = '#/' }) {
         <button className="public-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={21} /> : <Menu size={21} />}</button>
         <nav className={`public-links ${menuOpen ? 'public-links-open' : ''}`} aria-label="Public navigation">
           {linkTo('home', 'Home')}{linkTo('features', 'Features')}{linkTo('how-it-works', 'How It Works')}
-          <a href="#/login" onClick={() => setMenuOpen(false)}>Login</a>
-          <a className="public-nav-cta" href="#/register" onClick={() => setMenuOpen(false)}>Get Started Free <ArrowRight size={15} /></a>
+          <a href="/login" onClick={() => setMenuOpen(false)}>Login</a>
+          <a className="public-nav-cta" href="/register" onClick={() => setMenuOpen(false)}>Get Started Free <ArrowRight size={15} /></a>
         </nav>
       </div>
     </header>
@@ -994,7 +1004,7 @@ function LandingPage({ logoHref = '#/' }) {
         <div className="public-hero-copy"><div className="public-eyebrow"><span /> PLAN · STUDY · TRACK · IMPROVE</div>
           <h1 id="hero-heading">Plan your studies.<br />Move forward <em>with intent.</em></h1>
           <p>Egiye brings your subjects, study plans and completed work together—so you can see what you did, what’s next and where to focus.</p>
-          <div className="public-hero-actions"><a className="primary-button" href="#/register">Get Started Free <ArrowRight size={17} /></a>{linkTo('features', <>Explore Features <ArrowDownRight size={16} /></>, 'public-secondary-link')}</div>
+          <div className="public-hero-actions"><a className="primary-button" href="/register">Get Started Free <ArrowRight size={17} /></a>{linkTo('features', <>Explore Features <ArrowDownRight size={16} /></>, 'public-secondary-link')}</div>
           <div className="hero-principle"><span className="principle-mark"><Check size={14} /></span><span>Make your learning progress easier to see.</span></div>
         </div>
         <div className="public-hero-visual" aria-label="Illustrative Egiye dashboard preview">
@@ -1029,14 +1039,14 @@ function LandingPage({ logoHref = '#/' }) {
         <div className="why-copy"><div className="public-eyebrow">MORE THAN A CHECKLIST</div><h2 id="why-heading">Connect your <em>intention</em> to your effort.</h2><p>A to-do list can tell you what’s next. A calendar can show you when. Egiye is designed to bring your plan and your completed study together, so you can make more informed choices.</p><div className="why-benefits"><div><span>01</span><strong>Compare planned and completed study</strong></div><div><span>02</span><strong>Spot subjects that need more attention</strong></div><div><span>03</span><strong>Make learning progress measurable</strong></div><div><span>04</span><strong>Build consistency through small adjustments</strong></div></div></div>
       </section>
 
-      <section className="public-final-cta"><div className="cta-decoration cta-decoration-one" /><div className="cta-decoration cta-decoration-two" /><div className="public-eyebrow">YOUR NEXT STEP STARTS HERE</div><h2>Make a plan.<br />Move forward <em>with purpose.</em></h2><p>Bring a little more direction to your study week.</p><a className="primary-button cta-light-button" href="#/register">Get Started Free <ArrowRight size={17} /></a></section>
+      <section className="public-final-cta"><div className="cta-decoration cta-decoration-one" /><div className="cta-decoration cta-decoration-two" /><div className="public-eyebrow">YOUR NEXT STEP STARTS HERE</div><h2>Make a plan.<br />Move forward <em>with purpose.</em></h2><p>Bring a little more direction to your study week.</p><a className="primary-button cta-light-button" href="/register">Get Started Free <ArrowRight size={17} /></a></section>
     </main>
 
     <footer className="public-footer">
       <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p></div>
         <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}</div>
         <div className="footer-link-column"><strong>Contact</strong><a href="mailto:ehtesamzunnuryn@gmail.com">ehtesamzunnuryn@gmail.com</a></div>
-        <div className="footer-link-column"><strong>Legal</strong><a href="#/privacy">Privacy Policy</a><a href="#/terms">Terms &amp; Conditions</a></div>
+        <div className="footer-link-column"><strong>Legal</strong><a href="/privacy">Privacy Policy</a><a href="/terms">Terms &amp; Conditions</a></div>
       </div>
       <div className="footer-legal-notes"><div><span className="footer-copyright">© {new Date().getFullYear()} Egiye. All rights reserved.</span><span className="footer-tagline">Plan Smarter. Learn Better. Move Forward.</span></div></div>
     </footer>
@@ -1189,7 +1199,7 @@ function Dashboard({ user, profile }) {
     : 'Not set';
   const focusAreas = [...new Set((preferences.focusAreas || '').split(',').map((area) => area.trim()).filter(Boolean))];
   return <div className="dashboard">
-    <div className="dash-heading dashboard-welcome"><div><div className="eyebrow dash-eyebrow">{todayLabel.toUpperCase()}</div><h1>{greeting}, {firstName} <span className="wave">✳</span></h1><p>{learningContext}</p><p className="dashboard-motivation">Take one clear next step, then build from there.</p></div><div className="dashboard-welcome-actions"><a className="primary-button" href="#/study-mode"><Clock3 size={16} /> Open Study Mode</a><a className="dashboard-secondary-link" href="#/planner">Open Study Planner <ArrowRight size={15} /></a></div></div>
+    <div className="dash-heading dashboard-welcome"><div><div className="eyebrow dash-eyebrow">{todayLabel.toUpperCase()}</div><h1>{greeting}, {firstName} <span className="wave">✳</span></h1><p>{learningContext}</p><p className="dashboard-motivation">Take one clear next step, then build from there.</p></div><div className="dashboard-welcome-actions"><a className="primary-button" href="/study-mode"><Clock3 size={16} /> Open Study Mode</a><a className="dashboard-secondary-link" href="/planner">Open Study Planner <ArrowRight size={15} /></a></div></div>
 
     <section className="stats-grid dashboard-metrics" aria-label="Today at a glance">
       <DashboardMetric title="Completed today" value={studyPlansReady ? studyPlansError ? '—' : completedToday : 'Loading…'} note="Tasks and activities marked complete" icon={Check} tone="green" />
@@ -1204,28 +1214,28 @@ function Dashboard({ user, profile }) {
         <p className="dashboard-data-note">Planned time comes from the calendar. Actual study time comes from saved study sessions.</p>
       </section>
       <section className="panel dashboard-progress-panel"><div className="panel-heading"><div><h2>Task progress</h2><p>Completion based on saved task status</p></div><TrendingUp size={18} className="dashboard-heading-icon" /></div>
-        {studyPlansReady && !studyPlansError && studyPlans.length ? <><div className="dashboard-task-progress"><div><span>Overall task completion</span><strong>{taskCompletion}%</strong></div><i><em style={{ width: `${taskCompletion}%` }} /></i><small>{completedTasks.length} of {studyPlans.length} tasks completed</small></div><div className="dashboard-task-progress-stats"><span><strong>{partialTasks.length}</strong> partially completed</span><span><strong>{overdueTasks.length}</strong> overdue</span></div></> : <DashboardEmptyState icon={Target} title={studyPlansError ? 'Task progress unavailable' : 'No task progress yet'} description={studyPlansError || 'Create tasks and record progress to see completion here.'} href="#/tasks" actionLabel="Open My Tasks" compact />}
+        {studyPlansReady && !studyPlansError && studyPlans.length ? <><div className="dashboard-task-progress"><div><span>Overall task completion</span><strong>{taskCompletion}%</strong></div><i><em style={{ width: `${taskCompletion}%` }} /></i><small>{completedTasks.length} of {studyPlans.length} tasks completed</small></div><div className="dashboard-task-progress-stats"><span><strong>{partialTasks.length}</strong> partially completed</span><span><strong>{overdueTasks.length}</strong> overdue</span></div></> : <DashboardEmptyState icon={Target} title={studyPlansError ? 'Task progress unavailable' : 'No task progress yet'} description={studyPlansError || 'Create tasks and record progress to see completion here.'} href="/tasks" actionLabel="Open My Tasks" compact />}
       </section>
     </div>
 
     <div className="dash-columns lower-columns dashboard-lower-grid">
-      <section className="panel dashboard-subjects-panel"><div className="panel-heading"><div><h2>My subjects</h2><p>{subjectsReady ? `${activeSubjects.length} active · ${subjectTotals.chapters} chapters · ${subjectTotals.topics} topics` : 'Loading your subject summary'}</p></div><a className="panel-link" href="#/subjects">Open My Subjects <ArrowRight size={14} /></a></div>
+      <section className="panel dashboard-subjects-panel"><div className="panel-heading"><div><h2>My subjects</h2><p>{subjectsReady ? `${activeSubjects.length} active · ${subjectTotals.chapters} chapters · ${subjectTotals.topics} topics` : 'Loading your subject summary'}</p></div><a className="panel-link" href="/subjects">Open My Subjects <ArrowRight size={14} /></a></div>
         {!subjectsReady ? <DashboardEmptyState icon={BookOpen} title="Loading your subjects" description="Your saved syllabus is being loaded from your account." compact /> : activeSubjects.length ? <div className="dashboard-subject-list">{activeSubjects.slice(0, 5).map((subject) => {
           const topicTotal = Number(subject.topicCount || 0);
           const complete = Number(subject.completedTopicCount || 0);
           const subjectProgress = topicTotal ? Math.round(complete / topicTotal * 100) : null;
-          return <a className="dashboard-subject-row" href={`#/subjects?subject=${encodeURIComponent(subject.id)}`} key={subject.id}><span className="dashboard-subject-dot" style={{ '--subject-color': subject.color || '#4f8060' }} /><span className="dashboard-subject-name"><strong>{subject.name}</strong><small>{Number(subject.revisionTopicCount || 0) ? `${subject.revisionTopicCount} topic${subject.revisionTopicCount === 1 ? '' : 's'} need revision` : `${complete} of ${topicTotal} topics complete`}</small></span><span className="dashboard-subject-progress"><i><em style={{ width: `${subjectProgress || 0}%` }} /></i><strong>{subjectProgress == null ? '—' : `${subjectProgress}%`}</strong></span></a>;
-        })}<div className="dashboard-subject-overview"><span>Completed topics</span><strong>{subjectTotals.completed} of {subjectTotals.topics}</strong></div><div className="dashboard-subject-overview dashboard-subject-overview-last"><span>Overall syllabus progress</span><strong>{subjectTotals.percentage == null ? 'Not started' : `${subjectTotals.percentage}%`}</strong></div>{attentionSubjects.length > 0 && <p className="dashboard-subject-attention"><CircleHelp size={14} /> {attentionSubjects.length} subject{attentionSubjects.length === 1 ? '' : 's'} may need attention</p>}</div> : <DashboardEmptyState icon={BookOpen} title={subjectsError ? 'Subjects are unavailable' : 'No subjects added yet'} description={subjectsError || 'Add your first subject, then organise its chapters and topics.'} href="#/subjects" actionLabel="Manage subjects" compact />}
+          return <a className="dashboard-subject-row" href={`/subjects?subject=${encodeURIComponent(subject.id)}`} key={subject.id}><span className="dashboard-subject-dot" style={{ '--subject-color': subject.color || '#4f8060' }} /><span className="dashboard-subject-name"><strong>{subject.name}</strong><small>{Number(subject.revisionTopicCount || 0) ? `${subject.revisionTopicCount} topic${subject.revisionTopicCount === 1 ? '' : 's'} need revision` : `${complete} of ${topicTotal} topics complete`}</small></span><span className="dashboard-subject-progress"><i><em style={{ width: `${subjectProgress || 0}%` }} /></i><strong>{subjectProgress == null ? '—' : `${subjectProgress}%`}</strong></span></a>;
+        })}<div className="dashboard-subject-overview"><span>Completed topics</span><strong>{subjectTotals.completed} of {subjectTotals.topics}</strong></div><div className="dashboard-subject-overview dashboard-subject-overview-last"><span>Overall syllabus progress</span><strong>{subjectTotals.percentage == null ? 'Not started' : `${subjectTotals.percentage}%`}</strong></div>{attentionSubjects.length > 0 && <p className="dashboard-subject-attention"><CircleHelp size={14} /> {attentionSubjects.length} subject{attentionSubjects.length === 1 ? '' : 's'} may need attention</p>}</div> : <DashboardEmptyState icon={BookOpen} title={subjectsError ? 'Subjects are unavailable' : 'No subjects added yet'} description={subjectsError || 'Add your first subject, then organise its chapters and topics.'} href="/subjects" actionLabel="Manage subjects" compact />}
         {focusAreas.length > 0 && <div className="dashboard-focus-areas"><span>Focus areas from onboarding</span><div>{focusAreas.map((area) => <span key={area}>{area}</span>)}</div></div>}
       </section>
-      <section className="panel dashboard-activities-panel"><div className="panel-heading"><div><h2>Tasks & activities</h2><p>Upcoming plans and recent completions</p></div><a className="panel-link" href="#/tasks">Open My Tasks <ArrowRight size={14} /></a></div>
-        {!studyPlansReady ? <DashboardEmptyState icon={CalendarDays} title="Loading your schedule" description="Your saved study activities are being loaded." compact /> : studyPlansError ? <DashboardEmptyState icon={CalendarDays} title="Tasks unavailable" description={studyPlansError} href="#/tasks" actionLabel="Open My Tasks" compact /> : <><div className="dashboard-activity-group"><h3>Upcoming</h3>{upcomingPlans.length ? <div className="dashboard-planner-list">{upcomingPlans.slice(0, 3).map((plan) => <a href="#/planner" key={plan.id}><span className="dashboard-planner-dot" style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study'} · {plan.scheduledDate ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(`${plan.scheduledDate}T12:00:00`)) : 'Unscheduled'}{plan.startTime ? ` · ${formatClockTime(plan.startTime)}` : ''}</small></span><ArrowRight size={14} /></a>)}</div> : <p className="dashboard-activity-empty">No upcoming activities.</p>}{upcomingDeadlines.length > 0 && <p className="dashboard-planner-deadlines"><CalendarDays size={13} /> {upcomingDeadlines.length} upcoming deadline{upcomingDeadlines.length === 1 ? '' : 's'}</p>}</div><div className="dashboard-activity-group dashboard-recent-group"><h3>Recently completed</h3>{recentCompletedTasks.length ? <div className="dashboard-planner-list">{recentCompletedTasks.map((plan) => <a href={`#/tasks?task=${encodeURIComponent(plan.id)}`} key={plan.id}><span className="dashboard-planner-dot" style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study'} · Completed {formatShortDate(plan.completedAt || plan.scheduledDate || plan.updatedAt)}</small></span><Check size={14} /></a>)}</div> : <p className="dashboard-activity-empty">No completed tasks yet.</p>}</div></>}
+      <section className="panel dashboard-activities-panel"><div className="panel-heading"><div><h2>Tasks & activities</h2><p>Upcoming plans and recent completions</p></div><a className="panel-link" href="/tasks">Open My Tasks <ArrowRight size={14} /></a></div>
+        {!studyPlansReady ? <DashboardEmptyState icon={CalendarDays} title="Loading your schedule" description="Your saved study activities are being loaded." compact /> : studyPlansError ? <DashboardEmptyState icon={CalendarDays} title="Tasks unavailable" description={studyPlansError} href="/tasks" actionLabel="Open My Tasks" compact /> : <><div className="dashboard-activity-group"><h3>Upcoming</h3>{upcomingPlans.length ? <div className="dashboard-planner-list">{upcomingPlans.slice(0, 3).map((plan) => <a href="/planner" key={plan.id}><span className="dashboard-planner-dot" style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study'} · {plan.scheduledDate ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(`${plan.scheduledDate}T12:00:00`)) : 'Unscheduled'}{plan.startTime ? ` · ${formatClockTime(plan.startTime)}` : ''}</small></span><ArrowRight size={14} /></a>)}</div> : <p className="dashboard-activity-empty">No upcoming activities.</p>}{upcomingDeadlines.length > 0 && <p className="dashboard-planner-deadlines"><CalendarDays size={13} /> {upcomingDeadlines.length} upcoming deadline{upcomingDeadlines.length === 1 ? '' : 's'}</p>}</div><div className="dashboard-activity-group dashboard-recent-group"><h3>Recently completed</h3>{recentCompletedTasks.length ? <div className="dashboard-planner-list">{recentCompletedTasks.map((plan) => <a href={`/tasks?task=${encodeURIComponent(plan.id)}`} key={plan.id}><span className="dashboard-planner-dot" style={{ '--subject-color': plan.subjectColor || '#4f8060' }} /><span><strong>{plan.title}</strong><small>{plan.subjectName || 'General study'} · Completed {formatShortDate(plan.completedAt || plan.scheduledDate || plan.updatedAt)}</small></span><Check size={14} /></a>)}</div> : <p className="dashboard-activity-empty">No completed tasks yet.</p>}</div></>}
       </section>
     </div>
 
     <div className="dash-columns dashboard-bottom-grid">
-      <section className="panel dashboard-week-panel"><div className="panel-heading"><div><h2>Recent study sessions</h2><p>Saved actual study time</p></div><a className="panel-link" href="#/study-mode">Open Study Mode <ArrowRight size={14} /></a></div>
-        {!studySessionsReady ? <DashboardEmptyState icon={Clock3} title="Loading your sessions" description="Your saved study sessions are being loaded." compact /> : recentStudySessions.length ? <div className="dashboard-session-list">{recentStudySessions.map((session) => <a key={session.id} href="#/study-mode"><span className="dashboard-session-icon"><Clock3 size={15} /></span><span><strong>{session.topicName || session.subjectName || 'Independent study'}</strong><small>{session.subjectName || 'No subject'} · {formatActualStudyTime(session.actualStudySeconds || 0)} study · {new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(Number(session.startedAtMs || 0)))}</small></span><ArrowRight size={14} /></a>)}</div> : <DashboardEmptyState icon={Clock3} title="No completed sessions yet" description="Your saved study sessions will appear here." href="#/study-mode" actionLabel="Start a session" compact />}
+      <section className="panel dashboard-week-panel"><div className="panel-heading"><div><h2>Recent study sessions</h2><p>Saved actual study time</p></div><a className="panel-link" href="/study-mode">Open Study Mode <ArrowRight size={14} /></a></div>
+        {!studySessionsReady ? <DashboardEmptyState icon={Clock3} title="Loading your sessions" description="Your saved study sessions are being loaded." compact /> : recentStudySessions.length ? <div className="dashboard-session-list">{recentStudySessions.map((session) => <a key={session.id} href="/study-mode"><span className="dashboard-session-icon"><Clock3 size={15} /></span><span><strong>{session.topicName || session.subjectName || 'Independent study'}</strong><small>{session.subjectName || 'No subject'} · {formatActualStudyTime(session.actualStudySeconds || 0)} study · {new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(Number(session.startedAtMs || 0)))}</small></span><ArrowRight size={14} /></a>)}</div> : <DashboardEmptyState icon={Clock3} title="No completed sessions yet" description="Your saved study sessions will appear here." href="/study-mode" actionLabel="Start a session" compact />}
       </section>
       <DashboardGoalsHabits user={user} sessions={studySessions} tasks={studyPlans} subjects={subjects} />
     </div>
@@ -1235,12 +1245,12 @@ function Dashboard({ user, profile }) {
     <DashboardResourcesSummary user={user} />
 
     <section className="panel dashboard-quick-actions"><div className="panel-heading"><div><h2>Quick actions</h2><p>Open a study area and see what’s available</p></div></div><div className="dashboard-actions-grid">
-      <DashboardAction icon={BookOpen} title="Manage subjects" description="Subjects, chapters and topics" href="#/subjects" />
-      <DashboardAction icon={Check} title="Create study task" description="Track progress and completion" href="#/tasks" />
-      <DashboardAction icon={CalendarDays} title="Plan a study activity" description="Calendar, topics and deadlines" href="#/planner" />
-      <DashboardAction icon={Clock3} title="Start study session" description="Track time and what you accomplish" href="#/study-mode" />
-      <DashboardAction icon={Target} title="Manage goals and habits" description="Targets, milestones and study rhythm" href="#/goals" />
-      <DashboardAction icon={TrendingUp} title="View Analytics" description="Compare study time and progress" href="#/analytics" />
+      <DashboardAction icon={BookOpen} title="Manage subjects" description="Subjects, chapters and topics" href="/subjects" />
+      <DashboardAction icon={Check} title="Create study task" description="Track progress and completion" href="/tasks" />
+      <DashboardAction icon={CalendarDays} title="Plan a study activity" description="Calendar, topics and deadlines" href="/planner" />
+      <DashboardAction icon={Clock3} title="Start study session" description="Track time and what you accomplish" href="/study-mode" />
+      <DashboardAction icon={Target} title="Manage goals and habits" description="Targets, milestones and study rhythm" href="/goals" />
+      <DashboardAction icon={TrendingUp} title="View Analytics" description="Compare study time and progress" href="/analytics" />
     </div><p className="dashboard-actions-note">Plan activities in your calendar, then record actual progress in My Tasks.</p></section>
     <footer className="dash-footer"><span>Keep showing up for yourself.</span><span>Egiye · Plan Smarter. Learn Better. Move Forward.</span></footer>
   </div>;
@@ -1276,7 +1286,7 @@ function DashboardRevisionSummary({ user }) {
   const activeDeckIds = new Set(decks.filter((deck) => deck.status !== 'archived').map((deck) => deck.id));
   const cardsDue = cards.filter((card) => card.status !== 'archived' && activeDeckIds.has(card.deckId) && (!card.dueDate || card.dueDate <= today));
   const nextTopic = [...due, ...overdue].sort((a, b) => String(a.scheduledDate).localeCompare(String(b.scheduledDate)))[0];
-  return <section className="panel dashboard-revision-summary"><div className="panel-heading"><div><h2>Revision check-in</h2><p>Scheduled topics and flashcards ready to practise</p></div><a className="panel-link" href="#/revision">Open Revision <ArrowRight size={14} /></a></div><div className="dashboard-revision-metrics"><a href="#/revision"><BookMarked size={16} /><span><strong>{ready ? due.length : '…'}</strong><small>Due today</small></span></a><a href="#/revision"><CalendarDays size={16} /><span><strong>{ready ? overdue.length : '…'}</strong><small>Overdue</small></span></a><a href="#/revision"><CalendarDays size={16} /><span><strong>{ready ? upcoming.length : '…'}</strong><small>Upcoming</small></span></a><a href="#/revision?tab=flashcards"><Layers3 size={16} /><span><strong>{ready ? cardsDue.length : '…'}</strong><small>Cards due</small></span></a></div><div className="dashboard-revision-actions">{nextTopic ? <a className="revision-secondary" href={`#/study-mode?subject=${encodeURIComponent(nextTopic.subjectId || '')}&chapter=${encodeURIComponent(nextTopic.chapterId || '')}&topic=${encodeURIComponent(nextTopic.topicId || '')}`}><BookOpen size={14} /> Study {nextTopic.topicName || 'a due topic'}</a> : <a className="revision-secondary" href="#/revision">View revision queue <ArrowRight size={14} /></a>}<a className="revision-primary" href="#/revision?tab=flashcards"><Layers3 size={14} /> Practise flashcards</a></div></section>;
+  return <section className="panel dashboard-revision-summary"><div className="panel-heading"><div><h2>Revision check-in</h2><p>Scheduled topics and flashcards ready to practise</p></div><a className="panel-link" href="/revision">Open Revision <ArrowRight size={14} /></a></div><div className="dashboard-revision-metrics"><a href="/revision"><BookMarked size={16} /><span><strong>{ready ? due.length : '…'}</strong><small>Due today</small></span></a><a href="/revision"><CalendarDays size={16} /><span><strong>{ready ? overdue.length : '…'}</strong><small>Overdue</small></span></a><a href="/revision"><CalendarDays size={16} /><span><strong>{ready ? upcoming.length : '…'}</strong><small>Upcoming</small></span></a><a href="/revision?tab=flashcards"><Layers3 size={16} /><span><strong>{ready ? cardsDue.length : '…'}</strong><small>Cards due</small></span></a></div><div className="dashboard-revision-actions">{nextTopic ? <a className="revision-secondary" href={`/study-mode?subject=${encodeURIComponent(nextTopic.subjectId || '')}&chapter=${encodeURIComponent(nextTopic.chapterId || '')}&topic=${encodeURIComponent(nextTopic.topicId || '')}`}><BookOpen size={14} /> Study {nextTopic.topicName || 'a due topic'}</a> : <a className="revision-secondary" href="/revision">View revision queue <ArrowRight size={14} /></a>}<a className="revision-primary" href="/revision?tab=flashcards"><Layers3 size={14} /> Practise flashcards</a></div></section>;
 }
 
 function DashboardExamSummary({ user }) {
@@ -1305,7 +1315,7 @@ function DashboardExamSummary({ user }) {
   const nextProgress = next ? examSyllabusProgress(syllabus.filter((item) => item.examId === next.id)) : null;
   const latest = results[0];
   const days = next ? examDaysRemaining(next.examDate, today) : null;
-  return <section className="panel dashboard-exam-summary"><div className="panel-heading"><div><h2>Examination check-in</h2><p>Upcoming dates, preparation and recent marks</p></div><a className="panel-link" href="#/examinations">Open Examinations <ArrowRight size={14} /></a></div>{!ready ? <DashboardEmptyState icon={GraduationCap} title="Loading examinations" description="Your upcoming dates and results are being loaded." compact /> : exams.length || results.length ? <><div className="dashboard-exam-metrics"><a href="#/examinations"><CalendarDays size={16} /><span><strong>{upcoming.length}</strong><small>Upcoming exams</small></span></a><a href="#/examinations"><Target size={16} /><span><strong>{nextProgress ? `${nextProgress.percentage}%` : '—'}</strong><small>Next exam prepared</small></span></a><a href="#/examinations?tab=results"><TrendingUp size={16} /><span><strong>{latest ? `${Number(latest.percentage).toFixed(1)}%` : '—'}</strong><small>Latest result</small></span></a></div><div className="dashboard-exam-next">{next ? <a href="#/examinations"><span><GraduationCap size={15} /></span><strong>{next.title}</strong><small>{next.subjectName || 'No subject'} · {days === 0 ? 'Today' : `In ${days} day${days === 1 ? '' : 's'}`}</small><b>{nextProgress?.total ? `${nextProgress.prepared}/${nextProgress.total} topics prepared` : 'Add syllabus topics'}</b></a> : <p>No upcoming examinations. <a href="#/examinations">Add an examination <ArrowRight size={12} /></a></p>}</div></> : <DashboardEmptyState icon={GraduationCap} title="No examinations added yet" description="Add your next exam date, connect its topics and track your preparation." href="#/examinations" actionLabel="Open Examinations" compact />}</section>;
+  return <section className="panel dashboard-exam-summary"><div className="panel-heading"><div><h2>Examination check-in</h2><p>Upcoming dates, preparation and recent marks</p></div><a className="panel-link" href="/examinations">Open Examinations <ArrowRight size={14} /></a></div>{!ready ? <DashboardEmptyState icon={GraduationCap} title="Loading examinations" description="Your upcoming dates and results are being loaded." compact /> : exams.length || results.length ? <><div className="dashboard-exam-metrics"><a href="/examinations"><CalendarDays size={16} /><span><strong>{upcoming.length}</strong><small>Upcoming exams</small></span></a><a href="/examinations"><Target size={16} /><span><strong>{nextProgress ? `${nextProgress.percentage}%` : '—'}</strong><small>Next exam prepared</small></span></a><a href="/examinations?tab=results"><TrendingUp size={16} /><span><strong>{latest ? `${Number(latest.percentage).toFixed(1)}%` : '—'}</strong><small>Latest result</small></span></a></div><div className="dashboard-exam-next">{next ? <a href="/examinations"><span><GraduationCap size={15} /></span><strong>{next.title}</strong><small>{next.subjectName || 'No subject'} · {days === 0 ? 'Today' : `In ${days} day${days === 1 ? '' : 's'}`}</small><b>{nextProgress?.total ? `${nextProgress.prepared}/${nextProgress.total} topics prepared` : 'Add syllabus topics'}</b></a> : <p>No upcoming examinations. <a href="/examinations">Add an examination <ArrowRight size={12} /></a></p>}</div></> : <DashboardEmptyState icon={GraduationCap} title="No examinations added yet" description="Add your next exam date, connect its topics and track your preparation." href="/examinations" actionLabel="Open Examinations" compact />}</section>;
 }
 
 function DashboardResourcesSummary({ user }) {
@@ -1327,8 +1337,8 @@ function DashboardResourcesSummary({ user }) {
   }, [user.uid]);
   const latestResource = resources[0];
   const latestNote = notes[0];
-  return <section className="panel dashboard-resources-panel"><div className="panel-heading"><div><h2>Resources &amp; notes</h2><p>Your saved study materials and writing</p></div><a className="panel-link" href="#/resources">Open library <ArrowRight size={14} /></a></div>
-    {!ready ? <DashboardEmptyState icon={Compass} title="Loading your library" description="Your saved resources and notes are being loaded." compact /> : failed ? <DashboardEmptyState icon={Compass} title="Library summary unavailable" description="Open Resources to check your saved materials." href="#/resources" actionLabel="Open Resources" compact /> : resources.length || notes.length ? <><div className="dashboard-resource-counts"><a href="#/resources?view=resources"><strong>{resources.length}</strong><span>resources</span></a><a href="#/resources?view=notes"><strong>{notes.length}</strong><span>notes</span></a><span><strong>{resources.filter((item) => item.bookmarked).length + notes.filter((item) => item.bookmarked).length}</strong><span>bookmarked</span></span></div><div className="dashboard-resource-recent">{[latestNote && { kind: 'Note', title: latestNote.title || 'Untitled note', item: latestNote }, latestResource && { kind: latestResource.type === 'link' ? 'Link' : 'File', title: latestResource.name, item: latestResource }].filter(Boolean).sort((a, b) => dashboardTimestamp(b.item.updatedAt || b.item.uploadedAt || b.item.createdAt) - dashboardTimestamp(a.item.updatedAt || a.item.uploadedAt || a.item.createdAt)).map((entry) => <a href={`#/resources?view=${entry.kind === 'Note' ? 'notes' : 'resources'}`} key={`${entry.kind}-${entry.item.id}`}><span><Compass size={14} /></span><span><strong>{entry.title}</strong><small>{entry.kind}{entry.item.topicName ? ` · ${entry.item.topicName}` : ''}</small></span><ArrowRight size={13} /></a>)}</div></> : <DashboardEmptyState icon={Compass} title="Your library is ready" description="Save a resource or write a note for your next study session." href="#/resources" actionLabel="Open Resources" compact />}
+  return <section className="panel dashboard-resources-panel"><div className="panel-heading"><div><h2>Resources &amp; notes</h2><p>Your saved study materials and writing</p></div><a className="panel-link" href="/resources">Open library <ArrowRight size={14} /></a></div>
+    {!ready ? <DashboardEmptyState icon={Compass} title="Loading your library" description="Your saved resources and notes are being loaded." compact /> : failed ? <DashboardEmptyState icon={Compass} title="Library summary unavailable" description="Open Resources to check your saved materials." href="/resources" actionLabel="Open Resources" compact /> : resources.length || notes.length ? <><div className="dashboard-resource-counts"><a href="/resources?view=resources"><strong>{resources.length}</strong><span>resources</span></a><a href="/resources?view=notes"><strong>{notes.length}</strong><span>notes</span></a><span><strong>{resources.filter((item) => item.bookmarked).length + notes.filter((item) => item.bookmarked).length}</strong><span>bookmarked</span></span></div><div className="dashboard-resource-recent">{[latestNote && { kind: 'Note', title: latestNote.title || 'Untitled note', item: latestNote }, latestResource && { kind: latestResource.type === 'link' ? 'Link' : 'File', title: latestResource.name, item: latestResource }].filter(Boolean).sort((a, b) => dashboardTimestamp(b.item.updatedAt || b.item.uploadedAt || b.item.createdAt) - dashboardTimestamp(a.item.updatedAt || a.item.uploadedAt || a.item.createdAt)).map((entry) => <a href={`/resources?view=${entry.kind === 'Note' ? 'notes' : 'resources'}`} key={`${entry.kind}-${entry.item.id}`}><span><Compass size={14} /></span><span><strong>{entry.title}</strong><small>{entry.kind}{entry.item.topicName ? ` · ${entry.item.topicName}` : ''}</small></span><ArrowRight size={13} /></a>)}</div></> : <DashboardEmptyState icon={Compass} title="Your library is ready" description="Save a resource or write a note for your next study session." href="/resources" actionLabel="Open Resources" compact />}
   </section>;
 }
 
@@ -1394,11 +1404,11 @@ function DashboardGoalsHabits({ user, sessions, tasks, subjects }) {
     }
     catch (error) { setActionError(error?.message || 'Habit completion could not be saved.'); }
   };
-  return <section className="panel dashboard-goals-panel gh-dashboard-panel"><div className="panel-heading"><div><h2>Goals &amp; habits</h2><p>Progress, today’s plans, and your next deadlines</p></div><a className="panel-link" href="#/goals">Open Goals <ArrowRight size={14} /></a></div>
+  return <section className="panel dashboard-goals-panel gh-dashboard-panel"><div className="panel-heading"><div><h2>Goals &amp; habits</h2><p>Progress, today’s plans, and your next deadlines</p></div><a className="panel-link" href="/goals">Open Goals <ArrowRight size={14} /></a></div>
     {!ready ? <DashboardEmptyState icon={Target} title="Loading your goals and habits" description="Your saved progress will appear here." compact /> : <>
       <div className="gh-dashboard-summary"><div><small>Active goals</small><strong>{goals.filter((goal) => goal.status === 'active').length}</strong></div><div><small>Completed today</small><strong>{completedToday}</strong></div><div><small>Scheduled today</small><strong>{dueHabits.length}</strong></div></div>
-      {activeGoals.length ? <div className="gh-dashboard-goals">{activeGoals.map((goal) => { const progress = goalProgress(goal, { sessions, tasks, subjects, topicStatuses, revisionRecords, exams, examResults, examSyllabus }); return <a href="#/goals" key={goal.id}><span><strong>{goal.title}</strong><small>{goal.deadline ? `Due ${goal.deadline}` : goal.category}</small></span><span><i><em style={{ width: `${progress.percent}%` }} /></i><b>{Math.round(progress.percent)}%</b></span></a>; })}</div> : <DashboardEmptyState icon={Target} title="No active goals yet" description="Set a target that matches what you want to work toward." href="#/goals" actionLabel="Create a goal" compact />}
-      <div className="gh-dashboard-habits"><div className="gh-dashboard-subhead"><strong>Today’s habits</strong><a href="#/habits">View habits <ArrowRight size={12} /></a></div>{dueHabits.length ? dueHabits.slice(0, 3).map((habit) => { const streak = habitStreak(habit, records, today); const complete = records.some((record) => record.habitId === habit.id && record.date === today && record.status === 'completed'); return <div key={habit.id}><span><strong>{habit.name}</strong><small><Flame size={11} /> {streak.current} streak occurrences</small></span>{complete ? <b className="done"><Check size={13} /> Done</b> : <button onClick={() => markDone(habit)}><Check size={13} /> Mark done</button>}</div>; }) : <p>No habits scheduled for today. You can review the week in Habits.</p>}{dueHabits.length > 3 && <a className="gh-dashboard-more" href="#/habits">+ {dueHabits.length - 3} more scheduled</a>}</div>
+      {activeGoals.length ? <div className="gh-dashboard-goals">{activeGoals.map((goal) => { const progress = goalProgress(goal, { sessions, tasks, subjects, topicStatuses, revisionRecords, exams, examResults, examSyllabus }); return <a href="/goals" key={goal.id}><span><strong>{goal.title}</strong><small>{goal.deadline ? `Due ${goal.deadline}` : goal.category}</small></span><span><i><em style={{ width: `${progress.percent}%` }} /></i><b>{Math.round(progress.percent)}%</b></span></a>; })}</div> : <DashboardEmptyState icon={Target} title="No active goals yet" description="Set a target that matches what you want to work toward." href="/goals" actionLabel="Create a goal" compact />}
+      <div className="gh-dashboard-habits"><div className="gh-dashboard-subhead"><strong>Today’s habits</strong><a href="/habits">View habits <ArrowRight size={12} /></a></div>{dueHabits.length ? dueHabits.slice(0, 3).map((habit) => { const streak = habitStreak(habit, records, today); const complete = records.some((record) => record.habitId === habit.id && record.date === today && record.status === 'completed'); return <div key={habit.id}><span><strong>{habit.name}</strong><small><Flame size={11} /> {streak.current} streak occurrences</small></span>{complete ? <b className="done"><Check size={13} /> Done</b> : <button onClick={() => markDone(habit)}><Check size={13} /> Mark done</button>}</div>; }) : <p>No habits scheduled for today. You can review the week in Habits.</p>}{dueHabits.length > 3 && <a className="gh-dashboard-more" href="/habits">+ {dueHabits.length - 3} more scheduled</a>}</div>
       {upcoming.length > 0 && <div className="gh-dashboard-deadlines"><CalendarDays size={13} /><span>Coming up: {upcoming.map((goal) => `${goal.title} · ${goal.deadline}`).join('  /  ')}</span></div>}
       {actionError && <p className="gh-dashboard-error">{actionError}</p>}
     </>}
@@ -1419,16 +1429,16 @@ function DashboardAction({ icon: Icon, title, description, href }) {
 
 function PlaceholderPage({ data, icon: Icon, action }) {
   const [title, description] = data;
-  return <div className="placeholder-page"><div className="placeholder-breadcrumb"><a href="#/dashboard">Dashboard</a><span>/</span>{title}</div><div className="placeholder-content"><div className="placeholder-icon"><Icon size={25} strokeWidth={1.6} /></div><div className="eyebrow">YOUR LEARNING SPACE</div><h1>{title}</h1><p>{description}</p>{action && <a href={action.href} className="primary-button settings-onboarding-action">{action.label} <ArrowRight size={16} /></a>}<div className="coming-card"><span className="coming-symbol"><Sparkles size={17} /></span><div><strong>A little more room to grow</strong><p>This section is part of the Egiye foundation. Its study tools will be introduced in a future phase.</p></div></div><a href="#/dashboard" className="text-link"><ArrowLeft size={15} /> Back to your dashboard</a></div></div>;
+  return <div className="placeholder-page"><div className="placeholder-breadcrumb"><a href="/dashboard">Dashboard</a><span>/</span>{title}</div><div className="placeholder-content"><div className="placeholder-icon"><Icon size={25} strokeWidth={1.6} /></div><div className="eyebrow">YOUR LEARNING SPACE</div><h1>{title}</h1><p>{description}</p>{action && <a href={action.href} className="primary-button settings-onboarding-action">{action.label} <ArrowRight size={16} /></a>}<div className="coming-card"><span className="coming-symbol"><Sparkles size={17} /></span><div><strong>A little more room to grow</strong><p>This section is part of the Egiye foundation. Its study tools will be introduced in a future phase.</p></div></div><a href="/dashboard" className="text-link"><ArrowLeft size={15} /> Back to your dashboard</a></div></div>;
 }
 
-function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit, onGoogle, logoHref = '#/' }) {
+function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit, onGoogle, logoHref = '/' }) {
   const isLogin = mode === 'login';
   const isRegister = mode === 'register';
   const isForgot = mode === 'forgot-password';
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState('');
-  const resetComplete = isLogin && new URLSearchParams(window.location.hash.split('?')[1] || '').get('reset') === 'success';
+  const resetComplete = isLogin && new URLSearchParams(window.location.search).get('reset') === 'success';
   const submit = (event) => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -1444,7 +1454,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
   const description = isRegister ? 'Create an account and make room for progress.' : isForgot ? 'We’ll email you a secure link to choose a new password.' : 'Sign in to pick up where you left off.';
   const resetMessage = resetComplete ? 'Your password was reset. You can now sign in with your new password.' : '';
 
-  return <div className="auth-page"><div className="auth-side"><a href="#/" className="auth-back"><ArrowLeft size={16} /> Back to home</a><div className="auth-art"><span className="auth-sun" /><span className="auth-line line-a" /><span className="auth-line line-b" /><span className="auth-plant">✳</span><span className="auth-quote">“Progress happens<br />one step at a time.”</span><span className="auth-quote-caption">A reminder from Egiye</span></div><div className="auth-side-foot">Plan Smarter. Learn Better. Move Forward.</div></div>
+  return <div className="auth-page"><div className="auth-side"><a href="/" className="auth-back"><ArrowLeft size={16} /> Back to home</a><div className="auth-art"><span className="auth-sun" /><span className="auth-line line-a" /><span className="auth-line line-b" /><span className="auth-plant">✳</span><span className="auth-quote">“Progress happens<br />one step at a time.”</span><span className="auth-quote-caption">A reminder from Egiye</span></div><div className="auth-side-foot">Plan Smarter. Learn Better. Move Forward.</div></div>
     <main className="auth-main"><div className="auth-form-wrap"><Logo href={logoHref} /><div className="auth-heading"><div className="eyebrow">A SPACE FOR YOUR NEXT STEP</div><h1>{title}</h1><p>{description}</p></div>
       {!configured && <div className="auth-config-notice" role="status"><CircleHelp size={17} /><span><strong>Firebase setup required.</strong> Add your web app values to <code>.env.local</code> to enable account access.</span></div>}
       <form onSubmit={submit} noValidate>
@@ -1452,16 +1462,16 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
         <label>Email address<div className="input-wrap"><Mail size={17} /><input name="email" type="email" placeholder="you@example.com" autoComplete="email" required disabled={loading || !configured} /></div></label>
         {!isForgot && <label>Password<div className="input-wrap"><LockKeyhole size={17} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder={isRegister ? 'At least 8 characters' : 'Your password'} autoComplete={isLogin ? 'current-password' : 'new-password'} minLength="8" required disabled={loading || !configured} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} disabled={loading}><span>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</span></button></div></label>}
         {isRegister && <label>Confirm password<div className="input-wrap"><LockKeyhole size={17} /><input name="confirmPassword" type={showPassword ? 'text' : 'password'} placeholder="Enter your password again" autoComplete="new-password" minLength="8" required disabled={loading || !configured} /></div></label>}
-        {isLogin && <div className="auth-form-row"><a href="#/forgot-password">Forgot password?</a></div>}
-        {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I agree to Egiye’s <a href="#/terms">Terms &amp; Conditions</a> and acknowledge the <a href="#/privacy">Privacy Policy</a>.</span></label>}
+        {isLogin && <div className="auth-form-row"><a href="/forgot-password">Forgot password?</a></div>}
+        {isRegister && <label className="terms-check"><input type="checkbox" name="acceptTerms" required disabled={loading || !configured} /><span>I agree to Egiye’s <a href="/terms">Terms &amp; Conditions</a> and acknowledge the <a href="/privacy">Privacy Policy</a>.</span></label>}
         <button className="primary-button auth-submit" type="submit" disabled={loading || !configured}>{loading ? <><LoaderCircle size={16} className="auth-spinner" /> Please wait…</> : <>{isForgot ? 'Send reset link' : isLogin ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>}</button>
         {localError && <span className="auth-local-error" role="alert">{localError}</span>}
         {error && <div className="form-message auth-error" role="alert"><CircleHelp size={16} />{error}</div>}
         {(success || resetMessage) && <div className="auth-success-message" role="status"><MailCheck size={17} />{success || resetMessage}</div>}
       </form>
       {isLogin && configured && <><div className="auth-divider"><span>or</span></div><button type="button" className="google-button" onClick={onGoogle} disabled={loading}><GoogleMark /> Continue with Google</button></>}
-      <div className="auth-switch">{isLogin ? <>New to Egiye? <a href="#/register">Create an account</a></> : isRegister ? <>Already have an account? <a href="#/login">Sign in</a></> : <>Remembered your password? <a href="#/login">Back to sign in</a></>}</div>
-      <div className="auth-legal">Account access is protected by Firebase Authentication. Read our <a href="#/privacy">Privacy Policy</a> and <a href="#/terms">Terms &amp; Conditions</a>.</div>
+      <div className="auth-switch">{isLogin ? <>New to Egiye? <a href="/register">Create an account</a></> : isRegister ? <>Already have an account? <a href="/login">Sign in</a></> : <>Remembered your password? <a href="/login">Back to sign in</a></>}</div>
+      <div className="auth-legal">Account access is protected by Firebase Authentication. Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms &amp; Conditions</a>.</div>
     </div><div className="auth-mobile-foot"><Logo href={logoHref} /><span>Plan Smarter. Learn Better. Move Forward.</span></div></main>
   </div>;
 }
@@ -1530,7 +1540,7 @@ function OnboardingWizard({ user, initialProfile, editing, completionView, onSav
           return true;
         }
         setActiveStep('done');
-        window.location.hash = editing ? '#/onboarding?edit=1&complete=1' : '#/onboarding?complete=1';
+        navigate(editing ? '/onboarding?edit=1&complete=1' : '/onboarding?complete=1');
       } else setSavedNotice('Progress saved to your account.');
       return true;
     } catch (saveError) {
@@ -1564,7 +1574,7 @@ function OnboardingWizard({ user, initialProfile, editing, completionView, onSav
     await onSignOut();
   };
 
-  if (activeStep === 'done') return <main className="onboarding-shell"><header className="onboarding-top"><Logo href="#/dashboard" /><span className="onboarding-user">{displayName}</span></header><section className="onboarding-done"><span className="onboarding-done-mark"><Check size={27} /></span><div className="eyebrow">YOUR SPACE IS READY</div><h1>You’re all set, {displayName}.</h1><p>Your learning profile is saved. You can update your preferences any time from Settings.</p><button className="primary-button" onClick={() => { window.location.hash = '#/dashboard'; }}>Go to your dashboard <ArrowRight size={17} /></button></section></main>;
+  if (activeStep === 'done') return <main className="onboarding-shell"><header className="onboarding-top"><Logo href="/dashboard" /><span className="onboarding-user">{displayName}</span></header><section className="onboarding-done"><span className="onboarding-done-mark"><Check size={27} /></span><div className="eyebrow">YOUR SPACE IS READY</div><h1>You’re all set, {displayName}.</h1><p>Your learning profile is saved. You can update your preferences any time from Settings.</p><button className="primary-button" onClick={() => { navigate('/dashboard'); }}>Go to your dashboard <ArrowRight size={17} /></button></section></main>;
 
   const welcome = activeStep === 'welcome';
   const languageOptions = ['English', 'Bengali', 'Hindi', 'Arabic', 'Spanish', 'French', 'Other'];
@@ -1577,7 +1587,7 @@ function OnboardingWizard({ user, initialProfile, editing, completionView, onSav
   const yearRelevant = ['Undergraduate', 'Postgraduate'].includes(level);
   const fieldRelevant = ['College', 'Undergraduate', 'Postgraduate', 'Professional learning', 'Self-learning'].includes(level);
 
-  return <main className="onboarding-shell"><header className="onboarding-top"><Logo href="#/dashboard" /><div className="onboarding-top-actions">{savedNotice && <span className="onboarding-saved"><Check size={14} /> {savedNotice}</span>}<button className="onboarding-text-button" onClick={saveAndSignOut} disabled={saving}>Sign out</button></div></header>
+  return <main className="onboarding-shell"><header className="onboarding-top"><Logo href="/dashboard" /><div className="onboarding-top-actions">{savedNotice && <span className="onboarding-saved"><Check size={14} /> {savedNotice}</span>}<button className="onboarding-text-button" onClick={saveAndSignOut} disabled={saving}>Sign out</button></div></header>
     <div className="onboarding-content">
       {welcome ? <section className="onboarding-welcome"><span className="onboarding-welcome-icon"><Sparkles size={24} /></span><div className="eyebrow">WELCOME TO EGIYE</div><h1>Welcome, {displayName}.</h1><p className="onboarding-lede">Set up your personal learning workspace around what you study, when you study, and what you want to achieve.</p><div className="onboarding-intro-grid"><article><span><BookOpen size={18} /></span><strong>Your learning, organised</strong><p>Share what you’re learning and the subjects you want to focus on.</p></article><article><span><CalendarDays size={18} /></span><strong>A rhythm that suits you</strong><p>Tell us when and how long you usually like to study.</p></article><article><span><Target size={18} /></span><strong>Goals with direction</strong><p>Choose a few things you’d like your study time to help you achieve.</p></article></div><button className="primary-button" onClick={() => { setActiveStep('education'); setDraft((current) => ({ ...current, currentStep: 'education' })); }}>Start setup <ArrowRight size={17} /></button><p className="onboarding-privacy-note">You can skip optional questions and update these answers later.</p></section> : <section className="onboarding-panel">
         <div className="onboarding-progress-heading"><div><div className="eyebrow">PERSONALISE YOUR STUDY SPACE</div><h1>{editing ? 'Update your preferences.' : 'A few details to get started.'}</h1></div><span>Step {activeIndex + 1} of {onboardingSteps.length}</span></div>
@@ -1606,11 +1616,11 @@ function ReviewGroup({ title, rows, onEdit }) {
   return <section className="review-group"><div><h3>{title}</h3><button onClick={onEdit}>Edit</button></div>{usefulRows.length ? <dl>{usefulRows.map(([label,value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl> : <p>No answers yet. This section is optional.</p>}</section>;
 }
 
-function ProfileUnavailable({ error, onRetry, onSignOut, logoHref = '#/' }) {
+function ProfileUnavailable({ error, onRetry, onSignOut, logoHref = '/' }) {
   return <main className="verify-page"><Logo href={logoHref} /><section className="verify-card"><span className="verify-icon"><CircleHelp size={23} /></span><div className="eyebrow">PROFILE NOT AVAILABLE</div><h1>We couldn’t load your workspace.</h1><p>Your account is still signed in, but Egiye couldn’t reach the service that holds your saved profile. Check your connection, then retry. If the issue continues, confirm Cloud Firestore is enabled for your Firebase project.</p><div className="form-message auth-error" role="alert">{error}</div><button className="primary-button auth-submit" onClick={onRetry}><RefreshCw size={16} /> Try again</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></section></main>;
 }
 
-function VerificationPage({ user, configured, loading, error, success, onResend, onCheck, onSignOut, logoHref = '#/' }) {
+function VerificationPage({ user, configured, loading, error, success, onResend, onCheck, onSignOut, logoHref = '/' }) {
   return <main className="verify-page"><Logo href={logoHref} /><div className="verify-card"><span className="verify-icon"><MailCheck size={24} /></span><div className="eyebrow">ONE QUICK STEP</div><h1>Check your inbox.</h1><p>We sent a verification link to <strong>{user?.email || 'your email address'}</strong>. Open it to confirm your email, then come back here.</p>{!configured && <div className="auth-config-notice"><CircleHelp size={17} />Firebase setup is required before email verification can work.</div>}{error && <div className="form-message auth-error" role="alert">{error}</div>}{success && <div className="auth-success-message" role="status"><MailCheck size={17} />{success}</div>}<button className="primary-button auth-submit" onClick={onCheck} disabled={loading || !configured}>{loading ? <LoaderCircle size={16} className="auth-spinner" /> : <RefreshCw size={16} />} I’ve verified my email</button><button className="verify-resend" onClick={onResend} disabled={loading || !configured}>Resend verification email</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></div></main>;
 }
 

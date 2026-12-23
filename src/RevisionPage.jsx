@@ -12,6 +12,7 @@ import {
   scheduleTopicRevision, skipTopicRevision, subscribeFlashcardDecks,
   subscribeFlashcardReviews, subscribeFlashcards, subscribeRevisionRecords,
 } from './revisionStore.js';
+import { navigate } from './navigation.js';
 import './revision.css';
 
 const todayKey = () => localDateKey();
@@ -28,7 +29,7 @@ export default function RevisionPage({ user }) {
   const [subjectDetails, setSubjectDetails] = useState({});
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab') === 'flashcards' ? 'flashcards' : 'revisions');
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('tab') === 'flashcards' ? 'flashcards' : 'revisions');
   const [statusFilter, setStatusFilter] = useState('due');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [topicFilter, setTopicFilter] = useState('all');
@@ -125,16 +126,16 @@ export default function RevisionPage({ user }) {
   const openStudyMode = (recordOrTopic) => {
     const topic = recordOrTopic.topicId ? topicMap[recordOrTopic.topicId] : recordOrTopic;
     if (!topic) return;
-    window.location.hash = `#/study-mode?subject=${encodeURIComponent(topic.subjectId)}&chapter=${encodeURIComponent(topic.chapterId)}&topic=${encodeURIComponent(topic.id)}`;
+    navigate(`/study-mode?subject=${encodeURIComponent(topic.subjectId)}&chapter=${encodeURIComponent(topic.chapterId)}&topic=${encodeURIComponent(topic.id)}`);
   };
   const openPlanner = (record) => {
     const params = new URLSearchParams({ revision: '1', date: record.scheduledDate < today ? today : record.scheduledDate, subject: record.subjectId || '', chapter: record.chapterId || '', topic: record.topicId || '', title: `Revise ${record.topicName || 'topic'}` });
     params.set('topicName', record.topicName || 'topic');
-    window.location.hash = `#/planner?${params.toString()}`;
+    navigate(`/planner?${params.toString()}`);
   };
   const addTask = async (record) => {
     const result = await run(() => import('./studyPlanStore.js').then(({ createRevisionTask }) => createRevisionTask(user.uid, record)), (saved) => saved.created ? 'Revision task added to My Tasks.' : 'A task for this revision already exists.');
-    if (result?.id) window.location.hash = `#/tasks?task=${encodeURIComponent(result.id)}`;
+    if (result?.id) navigate(`/tasks?task=${encodeURIComponent(result.id)}`);
   };
   const startFlashcardStudy = (onlyDue) => {
     let pool = visibleDeckCards.filter((card) => !onlyDue || !card.dueDate || card.dueDate <= today);
@@ -201,7 +202,7 @@ function RevisionRecordCard({ record, topic, recall, onStart, onStudy, onPlanner
   const subjectId = topic?.subjectId || record.subjectId;
   const chapterId = topic?.chapterId || record.chapterId;
   const topicId = topic?.id || record.topicId;
-  const resourcesHref = subjectId ? `#/resources?subject=${encodeURIComponent(subjectId)}${chapterId ? `&chapter=${encodeURIComponent(chapterId)}` : ''}${topicId ? `&topic=${encodeURIComponent(topicId)}` : ''}` : '#/resources';
+  const resourcesHref = subjectId ? `/resources?subject=${encodeURIComponent(subjectId)}${chapterId ? `&chapter=${encodeURIComponent(chapterId)}` : ''}${topicId ? `&topic=${encodeURIComponent(topicId)}` : ''}` : '/resources';
   return <article className={`revision-record revision-record-${status}`}><span className="revision-record-icon">{record.status === 'completed' ? <Check size={15} /> : status === 'overdue' ? <AlertCircle size={15} /> : <BookMarked size={15} />}</span><div className="revision-record-content"><div className="revision-record-title"><strong>{topic?.name || record.topicName || 'Topic revision'}</strong><span className={`revision-status ${status}`}>{status}</span></div><small>{topic?.subjectName || record.subjectName || 'Subject'} · {topic?.chapterName || record.chapterName || 'Chapter'} · {formatDate(record.scheduledDate)}</small>{record.status === 'completed' ? <p><b>{labelRating(record.rating)}</b>{record.notes ? ` · ${record.notes}` : ''}{record.nextDueDate ? ` · Next review ${formatDate(record.nextDueDate)}` : ''}</p> : <p>{recall?.indicator || 'A short recall check can guide your next interval.'}</p>}</div><div className="revision-record-actions"><a className="revision-secondary revision-resources-link" href={resourcesHref}>Resources &amp; notes</a>{record.status === 'scheduled' && <><button className="revision-small-primary" onClick={onStart}><Check size={13} /> Rate review</button><button className="revision-secondary" onClick={onPlanner}><CalendarDays size={13} /> Plan</button><button className="revision-secondary" onClick={onTask}><Check size={13} /> Add task</button><button className="revision-icon-button" title="Reschedule" aria-label="Reschedule revision" onClick={onReschedule}><CalendarDays size={14} /></button><button className="revision-icon-button" title="Study this topic" aria-label="Study this topic" onClick={onStudy}><BookOpen size={14} /></button><button className="revision-icon-button" title="Skip this occurrence" aria-label="Skip this revision" onClick={onSkip}><X size={14} /></button></>}</div></article>;
 }
 
@@ -219,7 +220,7 @@ function DeckCard({ deck, cards, reviews, onEdit, onArchive, onAdd, onPractice }
   const due = cards.filter((card) => !card.dueDate || card.dueDate <= todayKey()).length;
   const correct = reviews.filter((item) => item.correct).length;
   const accuracy = reviews.length ? Math.round(correct / reviews.length * 100) : 0;
-  const resourcesHref = deck.subjectId ? `#/resources?subject=${encodeURIComponent(deck.subjectId)}${deck.chapterId ? `&chapter=${encodeURIComponent(deck.chapterId)}` : ''}${deck.topicId ? `&topic=${encodeURIComponent(deck.topicId)}` : ''}` : '#/resources';
+  const resourcesHref = deck.subjectId ? `/resources?subject=${encodeURIComponent(deck.subjectId)}${deck.chapterId ? `&chapter=${encodeURIComponent(deck.chapterId)}` : ''}${deck.topicId ? `&topic=${encodeURIComponent(deck.topicId)}` : ''}` : '/resources';
   return <article className="revision-deck-card"><div className="revision-deck-card-heading"><span><Layers3 size={17} /></span><div><strong>{deck.name}</strong><small>{[deck.subjectName, deck.chapterName, deck.topicName].filter(Boolean).join(' · ') || 'Not linked to a subject'}</small></div><button className="revision-icon-button" aria-label={`Edit ${deck.name}`} onClick={onEdit}><Edit3 size={14} /></button></div>{deck.description && <p>{deck.description}</p>}<div className="revision-deck-metrics"><div><small>Cards</small><strong>{cards.length}</strong></div><div><small>Due</small><strong>{due}</strong></div><div><small>Recorded accuracy</small><strong>{reviews.length ? `${accuracy}%` : '—'}</strong></div></div><div className="revision-deck-actions"><button className="revision-small-primary" onClick={() => onPractice(true)}><Play size={13} /> Practice due</button><button onClick={() => onPractice(false)}><BookOpen size={13} /> Study all</button><button onClick={onAdd}><Plus size={13} /> Add card</button><a className="revision-secondary revision-resources-link" href={resourcesHref}>Resources</a><button className="revision-icon-button" aria-label={`Archive ${deck.name}`} title="Archive deck" onClick={onArchive}><Pause size={14} /></button></div></article>;
 }
 
