@@ -1,10 +1,12 @@
-# Egiye
+# Egiye (এগিয়ে)
 
 **Plan smarter. Learn better. Move forward.**
 
-Egiye is a personal study-management website that brings planning, focused study, subject progress, revision, resources, and results into one organised workspace.
+Egiye is an all-in-one personal study and productivity platform designed to help you plan your learning, stay consistent, and track your progress.
 
-It is designed to connect what you intend to study with what you actually complete, so you can build a realistic routine and see where your effort is taking you.
+From organising study schedules and managing tasks to tracking habits, practising focused study sessions, planning revisions, and managing learning resources, Egiye brings everything together in one organised workspace.
+
+It bridges the gap between what you plan to accomplish and what you actually achieve, helping you build better routines, stay focused, and make steady progress towards your goals.
 
 ## What you can do with Egiye
 
