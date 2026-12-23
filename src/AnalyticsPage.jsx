@@ -147,7 +147,10 @@ export default function AnalyticsPage({ user, profile }) {
   const changeCustomStart = (value) => { setCalendarReport(''); setCustomStart(value); };
   const changeCustomEnd = (value) => { setCalendarReport(''); setCustomEnd(value); };
 
-  if (loading) return <div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your saved study and progress records…</div>;
+  if (loading) return <div className="workspace-page-loading" role="status" aria-live="polite">
+    <span className="workspace-page-loading-icon"><LoaderCircle size={22} className="auth-spinner" /></span>
+    <span>Loading your saved study and progress records…</span>
+  </div>;
   if (loadError) return <div className="analytics-page"><AnalyticsHeading /><div className="analytics-load-error panel"><FileBarChart2 size={20} /><div><strong>Analytics could not load your saved records</strong><p>{loadError}</p><a href="#/dashboard">Return to the dashboard <ArrowRight size={14} /></a></div></div></div>;
 
   return <div className="analytics-page">

@@ -59,7 +59,7 @@ function prefetchRouteChunk(route) {
 }
 
 function GoalsHabitsPage(props) {
-  return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading goals and habits…</div>}><LazyGoalsHabitsPage {...props} /></Suspense>;
+  return <Suspense fallback={<WorkspacePageLoading label="Loading goals and habits…" />}><LazyGoalsHabitsPage {...props} /></Suspense>;
 }
 
 function PlannerPageRoute(props) {
@@ -79,19 +79,22 @@ function StudyModePageRoute(props) {
 }
 
 function WorkspacePageLoading({ label }) {
-  return <div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> {label}</div>;
+  return <div className="workspace-page-loading" role="status" aria-live="polite">
+    <span className="workspace-page-loading-icon"><LoaderCircle size={22} className="auth-spinner" /></span>
+    <span>{label}</span>
+  </div>;
 }
 
 function RevisionPageRoute(props) {
-  return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading revision workspace…</div>}><LazyRevisionPage {...props} /></Suspense>;
+  return <Suspense fallback={<WorkspacePageLoading label="Loading revision workspace…" />}><LazyRevisionPage {...props} /></Suspense>;
 }
 
 function ExaminationsPageRoute(props) {
-  return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading examinations…</div>}><LazyExaminationsPage {...props} /></Suspense>;
+  return <Suspense fallback={<WorkspacePageLoading label="Loading examinations…" />}><LazyExaminationsPage {...props} /></Suspense>;
 }
 
 function ResourcesPageRoute(props) {
-  return <Suspense fallback={<div className="analytics-loading panel"><LoaderCircle size={19} className="auth-spinner" /> Loading your resources…</div>}><LazyResourcesPage {...props} /></Suspense>;
+  return <Suspense fallback={<WorkspacePageLoading label="Loading your resources…" />}><LazyResourcesPage {...props} /></Suspense>;
 }
 
 function SettingsPageRoute(props) {
