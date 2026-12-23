@@ -122,8 +122,8 @@ const descriptions = {
   settings: ['Settings', 'Make Egiye feel like your own space for learning.'],
 };
 
-function Logo({ light = false }) {
-  return <a className={`brand ${light ? 'brand-light' : ''}`} href="#/" aria-label="Egiye home">
+function Logo({ light = false, href = '#/' }) {
+  return <a className={`brand ${light ? 'brand-light' : ''}`} href={href} aria-label={href === '#/dashboard' ? 'Egiye dashboard' : 'Egiye home'}>
     <span className="brand-mark"><span /><span /><span /></span>
     <span className="brand-word">Egiye</span>
   </a>;
@@ -630,22 +630,22 @@ function App() {
   if ((workspaceRoute || route === 'onboarding') && (!user || !user.emailVerified)) return <AuthLoading />;
   if (workspaceRoute && !profileError && !profile?.completed) return <AuthLoading />;
   if (route === 'login' || route === 'register' || route === 'forgot-password') {
-    return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} />;
+    return <FirebaseAuthPage mode={route} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onSubmit={route === 'login' ? handleLogin : route === 'register' ? handleRegister : handleForgotPassword} onGoogle={handleGoogleSignIn} logoHref={user ? '#/dashboard' : '#/'} />;
   }
-  if (route === 'verify-email') return <VerificationPage user={user} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onResend={resendVerification} onCheck={checkVerification} onSignOut={handleSignOut} />;
+  if (route === 'verify-email') return <VerificationPage user={user} configured={firebaseConfigured} loading={authBusy} error={authError} success={authSuccess} onResend={resendVerification} onCheck={checkVerification} onSignOut={handleSignOut} logoHref={user ? '#/dashboard' : '#/'} />;
   if (route === 'onboarding') {
-    if (profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} />;
+    if (profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref={user ? '#/dashboard' : '#/'} />;
     return <OnboardingWizard user={user} initialProfile={profile} editing={new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit') === '1'} completionView={new URLSearchParams(window.location.hash.split('?')[1] || '').get('complete') === '1'} onSave={handleSaveOnboarding} onExit={() => { window.location.hash = profile?.completed ? '#/dashboard' : '#/'; }} onSignOut={handleSignOut} />;
   }
-  if (workspaceRoute && user && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} />;
-  if (route === 'home') return <LandingPage />;
+  if (workspaceRoute && user && profileError) return <ProfileUnavailable error={profileError} onRetry={retryProfileLoad} onSignOut={handleSignOut} logoHref="#/dashboard" />;
+  if (route === 'home') return <LandingPage logoHref={user ? '#/dashboard' : '#/'} />;
 
   const active = sections.find((item) => item.id === route) || sections[0];
   const date = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   return <div className="app-shell">
     {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
-      <div className="sidebar-head"><Logo /><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
+      <div className="sidebar-head"><Logo href="#/dashboard" /><button className="icon-button sidebar-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="workspace-menu-wrap" ref={workspaceMenuWrapRef}>
         <button ref={workspaceMenuTriggerRef} type="button" className={`workspace-switch ${workspaceMenuOpen ? 'workspace-switch-open' : ''}`} aria-label={`Current workspace: ${activeWorkspace.name}`} aria-haspopup="menu" aria-expanded={workspaceMenuOpen} aria-controls="workspace-menu" onClick={() => { setProfileMenuOpen(false); setWorkspaceMenuOpen((open) => !open); }}>
           <span className="workspace-icon">{activeWorkspace.name.slice(0, 1).toUpperCase()}</span><span><strong>{activeWorkspace.name}</strong><small>Personal workspace</small></span><ChevronDown size={15} />
@@ -835,7 +835,7 @@ function AuthLoading({ user }) {
   return <main className="auth-loading"><span><LoaderCircle size={22} className="auth-spinner" /></span><p>{user ? 'Loading your learning workspace…' : 'Checking your session…'}</p></main>;
 }
 
-function LandingPage() {
+function LandingPage({ logoHref = '#/' }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const steps = [
     { number: '01', type: 'plan', icon: CalendarDays, title: 'Plan', text: 'Organise your subjects, topics and study schedule into a week you can follow.' },
@@ -862,7 +862,7 @@ function LandingPage() {
 
   return <div className="landing public-site" id="home">
     <header className="public-nav">
-      <div className="public-nav-inner"><Logo />
+      <div className="public-nav-inner"><Logo href={logoHref} />
         <button className="public-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={21} /> : <Menu size={21} />}</button>
         <nav className={`public-links ${menuOpen ? 'public-links-open' : ''}`} aria-label="Public navigation">
           {linkTo('home', 'Home')}{linkTo('features', 'Features')}{linkTo('how-it-works', 'How It Works')}{linkTo('about', 'About')}
@@ -919,7 +919,7 @@ function LandingPage() {
     </main>
 
     <footer className="public-footer">
-      <div className="footer-main"><div className="footer-brand-column"><Logo /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Better. Learn Better. Move Forward.</span></div>
+      <div className="footer-main"><div className="footer-brand-column"><Logo href={logoHref} /><p>A clearer way to plan, study, track and improve—one step at a time.</p><span>Plan Better. Learn Better. Move Forward.</span></div>
         <div className="footer-link-column"><strong>Explore</strong>{linkTo('home','Home')}{linkTo('features','Features')}{linkTo('how-it-works','How It Works')}{linkTo('about','About')}</div>
         <div className="footer-link-column"><strong>Features</strong>{linkTo('feature-planner','Study Planner')}{linkTo('feature-subjects','Subjects & Topics')}{linkTo('feature-tasks','Task Tracking')}{linkTo('feature-timer','Focus Timer')}{linkTo('feature-analytics','Study Analytics')}{linkTo('feature-revision','Revision Management')}{linkTo('feature-exams','Examinations')}{linkTo('feature-goals','Personal Goals')}</div>
         <div className="footer-link-column footer-contact" id="contact"><strong>Contact</strong><span>Contact details coming soon.</span><a href="#/login">Login</a><a href="#/register">Get Started Free</a></div>
@@ -1308,7 +1308,7 @@ function PlaceholderPage({ data, icon: Icon, action }) {
   return <div className="placeholder-page"><div className="placeholder-breadcrumb"><a href="#/dashboard">Dashboard</a><span>/</span>{title}</div><div className="placeholder-content"><div className="placeholder-icon"><Icon size={25} strokeWidth={1.6} /></div><div className="eyebrow">YOUR LEARNING SPACE</div><h1>{title}</h1><p>{description}</p>{action && <a href={action.href} className="primary-button settings-onboarding-action">{action.label} <ArrowRight size={16} /></a>}<div className="coming-card"><span className="coming-symbol"><Sparkles size={17} /></span><div><strong>A little more room to grow</strong><p>This section is part of the Egiye foundation. Its study tools will be introduced in a future phase.</p></div></div><a href="#/dashboard" className="text-link"><ArrowLeft size={15} /> Back to your dashboard</a></div></div>;
 }
 
-function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit, onGoogle }) {
+function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit, onGoogle, logoHref = '#/' }) {
   const isLogin = mode === 'login';
   const isRegister = mode === 'register';
   const isForgot = mode === 'forgot-password';
@@ -1331,7 +1331,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
   const resetMessage = resetComplete ? 'Your password was reset. You can now sign in with your new password.' : '';
 
   return <div className="auth-page"><div className="auth-side"><a href="#/" className="auth-back"><ArrowLeft size={16} /> Back to home</a><div className="auth-art"><span className="auth-sun" /><span className="auth-line line-a" /><span className="auth-line line-b" /><span className="auth-plant">✳</span><span className="auth-quote">“Progress happens<br />one step at a time.”</span><span className="auth-quote-caption">A reminder from Egiye</span></div><div className="auth-side-foot">Plan Better. Learn Better. Move Forward.</div></div>
-    <main className="auth-main"><div className="auth-form-wrap"><Logo /><div className="auth-heading"><div className="eyebrow">A SPACE FOR YOUR NEXT STEP</div><h1>{title}</h1><p>{description}</p></div>
+    <main className="auth-main"><div className="auth-form-wrap"><Logo href={logoHref} /><div className="auth-heading"><div className="eyebrow">A SPACE FOR YOUR NEXT STEP</div><h1>{title}</h1><p>{description}</p></div>
       {!configured && <div className="auth-config-notice" role="status"><CircleHelp size={17} /><span><strong>Firebase setup required.</strong> Add your web app values to <code>.env.local</code> to enable account access.</span></div>}
       <form onSubmit={submit} noValidate>
         {isRegister && <label>Full name<div className="input-wrap"><input name="fullName" type="text" placeholder="Your name" autoComplete="name" minLength="2" maxLength="80" required disabled={loading || !configured} /></div></label>}
@@ -1349,7 +1349,7 @@ function FirebaseAuthPage({ mode, configured, loading, error, success, onSubmit,
       {isLogin && configured && <><div className="auth-divider"><span>or</span></div><button type="button" className="google-button" onClick={onGoogle} disabled={loading}><GoogleMark /> Continue with Google</button></>}
       <div className="auth-switch">{isLogin ? <>New to Egiye? <a href="#/register">Create an account</a></> : isRegister ? <>Already have an account? <a href="#/login">Sign in</a></> : <>Remembered your password? <a href="#/login">Back to sign in</a></>}</div>
       <div className="auth-legal">Account access is protected by Firebase Authentication.</div>
-    </div><div className="auth-mobile-foot"><Logo /><span>Plan Better. Learn Better. Move Forward.</span></div></main>
+    </div><div className="auth-mobile-foot"><Logo href={logoHref} /><span>Plan Better. Learn Better. Move Forward.</span></div></main>
   </div>;
 }
 
@@ -1451,7 +1451,7 @@ function OnboardingWizard({ user, initialProfile, editing, completionView, onSav
     await onSignOut();
   };
 
-  if (activeStep === 'done') return <main className="onboarding-shell"><header className="onboarding-top"><Logo /><span className="onboarding-user">{displayName}</span></header><section className="onboarding-done"><span className="onboarding-done-mark"><Check size={27} /></span><div className="eyebrow">YOUR SPACE IS READY</div><h1>You’re all set, {displayName}.</h1><p>Your learning profile is saved. You can update your preferences any time from Settings.</p><button className="primary-button" onClick={() => { window.location.hash = '#/dashboard'; }}>Go to your dashboard <ArrowRight size={17} /></button></section></main>;
+  if (activeStep === 'done') return <main className="onboarding-shell"><header className="onboarding-top"><Logo href="#/dashboard" /><span className="onboarding-user">{displayName}</span></header><section className="onboarding-done"><span className="onboarding-done-mark"><Check size={27} /></span><div className="eyebrow">YOUR SPACE IS READY</div><h1>You’re all set, {displayName}.</h1><p>Your learning profile is saved. You can update your preferences any time from Settings.</p><button className="primary-button" onClick={() => { window.location.hash = '#/dashboard'; }}>Go to your dashboard <ArrowRight size={17} /></button></section></main>;
 
   const welcome = activeStep === 'welcome';
   const languageOptions = ['English', 'Bengali', 'Hindi', 'Arabic', 'Spanish', 'French', 'Other'];
@@ -1464,7 +1464,7 @@ function OnboardingWizard({ user, initialProfile, editing, completionView, onSav
   const yearRelevant = ['Undergraduate', 'Postgraduate'].includes(level);
   const fieldRelevant = ['College', 'Undergraduate', 'Postgraduate', 'Professional learning', 'Self-learning'].includes(level);
 
-  return <main className="onboarding-shell"><header className="onboarding-top"><Logo /><div className="onboarding-top-actions">{savedNotice && <span className="onboarding-saved"><Check size={14} /> {savedNotice}</span>}<button className="onboarding-text-button" onClick={saveAndSignOut} disabled={saving}>Sign out</button></div></header>
+  return <main className="onboarding-shell"><header className="onboarding-top"><Logo href="#/dashboard" /><div className="onboarding-top-actions">{savedNotice && <span className="onboarding-saved"><Check size={14} /> {savedNotice}</span>}<button className="onboarding-text-button" onClick={saveAndSignOut} disabled={saving}>Sign out</button></div></header>
     <div className="onboarding-content">
       {welcome ? <section className="onboarding-welcome"><span className="onboarding-welcome-icon"><Sparkles size={24} /></span><div className="eyebrow">WELCOME TO EGIYE</div><h1>Welcome, {displayName}.</h1><p className="onboarding-lede">Set up your personal learning workspace around what you study, when you study, and what you want to achieve.</p><div className="onboarding-intro-grid"><article><span><BookOpen size={18} /></span><strong>Your learning, organised</strong><p>Share what you’re learning and the subjects you want to focus on.</p></article><article><span><CalendarDays size={18} /></span><strong>A rhythm that suits you</strong><p>Tell us when and how long you usually like to study.</p></article><article><span><Target size={18} /></span><strong>Goals with direction</strong><p>Choose a few things you’d like your study time to help you achieve.</p></article></div><button className="primary-button" onClick={() => { setActiveStep('education'); setDraft((current) => ({ ...current, currentStep: 'education' })); }}>Start setup <ArrowRight size={17} /></button><p className="onboarding-privacy-note">You can skip optional questions and update these answers later.</p></section> : <section className="onboarding-panel">
         <div className="onboarding-progress-heading"><div><div className="eyebrow">PERSONALISE YOUR STUDY SPACE</div><h1>{editing ? 'Update your preferences.' : 'A few details to get started.'}</h1></div><span>Step {activeIndex + 1} of {onboardingSteps.length}</span></div>
@@ -1493,12 +1493,12 @@ function ReviewGroup({ title, rows, onEdit }) {
   return <section className="review-group"><div><h3>{title}</h3><button onClick={onEdit}>Edit</button></div>{usefulRows.length ? <dl>{usefulRows.map(([label,value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl> : <p>No answers yet. This section is optional.</p>}</section>;
 }
 
-function ProfileUnavailable({ error, onRetry, onSignOut }) {
-  return <main className="verify-page"><Logo /><section className="verify-card"><span className="verify-icon"><CircleHelp size={23} /></span><div className="eyebrow">PROFILE NOT AVAILABLE</div><h1>We couldn’t load your workspace.</h1><p>Your account is still signed in, but Egiye couldn’t reach the service that holds your saved profile. Check your connection, then retry. If the issue continues, confirm Cloud Firestore is enabled for your Firebase project.</p><div className="form-message auth-error" role="alert">{error}</div><button className="primary-button auth-submit" onClick={onRetry}><RefreshCw size={16} /> Try again</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></section></main>;
+function ProfileUnavailable({ error, onRetry, onSignOut, logoHref = '#/' }) {
+  return <main className="verify-page"><Logo href={logoHref} /><section className="verify-card"><span className="verify-icon"><CircleHelp size={23} /></span><div className="eyebrow">PROFILE NOT AVAILABLE</div><h1>We couldn’t load your workspace.</h1><p>Your account is still signed in, but Egiye couldn’t reach the service that holds your saved profile. Check your connection, then retry. If the issue continues, confirm Cloud Firestore is enabled for your Firebase project.</p><div className="form-message auth-error" role="alert">{error}</div><button className="primary-button auth-submit" onClick={onRetry}><RefreshCw size={16} /> Try again</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></section></main>;
 }
 
-function VerificationPage({ user, configured, loading, error, success, onResend, onCheck, onSignOut }) {
-  return <main className="verify-page"><Logo /><div className="verify-card"><span className="verify-icon"><MailCheck size={24} /></span><div className="eyebrow">ONE QUICK STEP</div><h1>Check your inbox.</h1><p>We sent a verification link to <strong>{user?.email || 'your email address'}</strong>. Open it to confirm your email, then come back here.</p>{!configured && <div className="auth-config-notice"><CircleHelp size={17} />Firebase setup is required before email verification can work.</div>}{error && <div className="form-message auth-error" role="alert">{error}</div>}{success && <div className="auth-success-message" role="status"><MailCheck size={17} />{success}</div>}<button className="primary-button auth-submit" onClick={onCheck} disabled={loading || !configured}>{loading ? <LoaderCircle size={16} className="auth-spinner" /> : <RefreshCw size={16} />} I’ve verified my email</button><button className="verify-resend" onClick={onResend} disabled={loading || !configured}>Resend verification email</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></div></main>;
+function VerificationPage({ user, configured, loading, error, success, onResend, onCheck, onSignOut, logoHref = '#/' }) {
+  return <main className="verify-page"><Logo href={logoHref} /><div className="verify-card"><span className="verify-icon"><MailCheck size={24} /></span><div className="eyebrow">ONE QUICK STEP</div><h1>Check your inbox.</h1><p>We sent a verification link to <strong>{user?.email || 'your email address'}</strong>. Open it to confirm your email, then come back here.</p>{!configured && <div className="auth-config-notice"><CircleHelp size={17} />Firebase setup is required before email verification can work.</div>}{error && <div className="form-message auth-error" role="alert">{error}</div>}{success && <div className="auth-success-message" role="status"><MailCheck size={17} />{success}</div>}<button className="primary-button auth-submit" onClick={onCheck} disabled={loading || !configured}>{loading ? <LoaderCircle size={16} className="auth-spinner" /> : <RefreshCw size={16} />} I’ve verified my email</button><button className="verify-resend" onClick={onResend} disabled={loading || !configured}>Resend verification email</button><button className="verify-signout" onClick={onSignOut}>Sign out</button></div></main>;
 }
 
 export default App;
